@@ -16,8 +16,8 @@ android {
         minSdk = 26
         targetSdk = 37
         // The scheme is described in docs/versioning.md.
-        versionCode = 13
-        versionName = "0.1.3"
+        versionCode = 14
+        versionName = "0.1.4"
     }
 
     compileOptions {

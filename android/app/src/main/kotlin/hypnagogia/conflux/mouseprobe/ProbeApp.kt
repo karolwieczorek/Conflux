@@ -29,6 +29,7 @@ class ProbeApp : Application() {
     companion object {
         const val PREFS = "probe"
         const val KEY_IMAGE_ENABLED = "image_enabled"
+        const val KEY_PREVIEWS_ENABLED = "previews_enabled"
 
         /** The version of this app, without the `v` it is written with. */
         var version = "?"

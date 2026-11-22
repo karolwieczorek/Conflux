@@ -25,7 +25,10 @@ The app has three views: the screen of the PC, and two panels that lie over it, 
 - **Capture input** turns pointer capture on. From then on the mouse and the keyboard control the PC instead of the phone. The button is operated by touch, and the input is released the same way.
 - **Show PC screen** shows the image of the PC and puts the panels away. The image is independent of the input: either can be on without the other.
 - **Monitor 1 of 2: show the next one** appears while the image is on and the active PC has more than one monitor. It moves on to the next monitor, and the choice is remembered.
+- **Hide the previews of the other PCs** appears while the image is on and more than one PC is joined. It leaves only the image of the active PC on the screen, and the same button brings the previews back. The other PCs go on sending their image either way, so that a switch stays instant.
 - **Clear** resets the counters and the event list on the screen.
+
+The buttons are at the top of the panel, with the status and the event list below them. The panel scrolls when it does not fit the window, which is the case when the phone lies on its side.
 
 A further button opens the accessibility settings of the phone. It is shown only while Conflux key capture is off, which the section on system shortcuts explains.
 
@@ -37,7 +40,7 @@ A further button opens the accessibility settings of the phone. It is shown only
 
 The joined PCs are remembered, and the app joins them again when it is started.
 
-The version of a receiver is what the receiver answers when the app asks it, as described in [docs/info-protocol.md](../docs/info-protocol.md). A receiver from before v0.1.1 does not answer, and the app then says that it does not say its version. When the first two numbers of the receiver's version differ from those of the app, the app says that the older of the two is to be updated, which follows from [docs/versioning.md](../docs/versioning.md). The version of the app itself is at the end of the panel and at the top of the controls.
+The version of a receiver is what the receiver answers when the app asks it, as described in [docs/info-protocol.md](../docs/info-protocol.md). A receiver from before v0.1.1 does not answer, and the app then says that it does not say its version. When the first two numbers of the receiver's version differ from those of the app, the app says that the older of the two is to be updated, which follows from [docs/versioning.md](../docs/versioning.md). The version of the app itself is at the end of the panel and in the status of the controls.
 
 Two more buttons stay on top, in the other bottom corner, so that they can be used while the screen of the PC fills the window:
 
@@ -46,13 +49,13 @@ Two more buttons stay on top, in the other bottom corner, so that they can be us
 
 ### Status
 
-The top of the controls shows the capture state, the connected mice, the sum of relative movement, the number of events and samples, the pressed buttons and the sum of scrolling. Below that it lists the PCs, each with the state of its input connection, the round trip of the last ping and the state of its image. The active PC is marked with `>`. The last line is the state of the log connection. The list below holds the last 200 events, newest first. Movement does not go to the list, only to the counters and the logs.
+The status in the controls shows the version of the app, the capture state, the connected mice, the sum of relative movement, the number of events and samples, the pressed buttons and the sum of scrolling. Below that it lists the PCs, each with the state of its input connection, the round trip of the last ping and the state of its image. The active PC is marked with `>`. The last line is the state of the log connection. The list below holds the last 200 events, newest first. Movement does not go to the list, only to the counters and the logs.
 
 The back gesture and button are ignored, because the right button of an uncaptured mouse reaches the app as "back". Close the app with the home button.
 
 ## Several PCs
 
-The connections to all joined PCs stay open. Joining or leaving one PC does not touch the connections to the others. One PC is the active one. It receives the input, and its image fills the window. The image of every other PC is a small preview at the top.
+The connections to all joined PCs stay open. Joining or leaving one PC does not touch the connections to the others. One PC is the active one. It receives the input, and its image fills the window. The image of every other PC is a small preview at the top, unless the previews are hidden.
 
 A switch makes another PC the active one. It closes and opens no connection: the input goes to the other PC from then on, and the images swap places. There are three ways to switch:
 

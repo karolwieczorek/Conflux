@@ -49,6 +49,7 @@ class MainActivity : Activity(), InputManager.InputDeviceListener {
     private lateinit var monitorButton: Button
     private lateinit var switchButton: Button
     private lateinit var screenSwitchButton: Button
+    private lateinit var previewButton: Button
     private lateinit var captureButton: Button
     private lateinit var addressField: EditText
     private lateinit var eventLog: TextView
@@ -77,6 +78,9 @@ class MainActivity : Activity(), InputManager.InputDeviceListener {
     // The images of the PCs. Every PC has a view of its own, and its image is
     // shown when the user turned the image on and the view has a surface.
     private var imageEnabled = false
+
+    /** Whether the PCs that are not active are shown as previews. They send their image either way. */
+    private var previewsEnabled = true
     private val imageViews = HashMap<Pc, FrameLayout>()
 
     /** Lies over the picture of a PC while there is none to show, and says why. */
@@ -117,9 +121,10 @@ class MainActivity : Activity(), InputManager.InputDeviceListener {
         setContentView(buildUi())
         Pcs.onSwitched = { onPcSwitched() }
         Pcs.onChanged = { onPcsChanged() }
+        val prefs = getSharedPreferences(ProbeApp.PREFS, MODE_PRIVATE)
+        previewsEnabled = prefs.getBoolean(ProbeApp.KEY_PREVIEWS_ENABLED, true)
         syncImageViews()
         rebuildConnections()
-        val prefs = getSharedPreferences(ProbeApp.PREFS, MODE_PRIVATE)
         if (prefs.getBoolean(ProbeApp.KEY_IMAGE_ENABLED, false)) setImageEnabled(true)
         // With no PC the first thing to do is to join one.
         if (Pcs.list.isEmpty()) showPanel(Panel.CONNECTIONS)
@@ -532,6 +537,8 @@ class MainActivity : Activity(), InputManager.InputDeviceListener {
         }
         switchButton.visibility = if (Pcs.list.size > 1) View.VISIBLE else View.GONE
         screenSwitchButton.visibility = monitorButton.visibility
+        previewButton.visibility = if (imageEnabled && Pcs.list.size > 1) View.VISIBLE else View.GONE
+        previewButton.text = if (previewsEnabled) "Hide the previews of the other PCs" else "Show the previews of the other PCs"
         shortcutButton.visibility = if (KeyCaptureService.running) View.GONE else View.VISIBLE
         if (recentDirty) {
             eventLog.text = recentLines.joinToString("\n")
@@ -623,25 +630,40 @@ class MainActivity : Activity(), InputManager.InputDeviceListener {
             setOnClickListener { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
         }
 
+        // Shown only with more than one PC. A PC that is not the active one
+        // goes on sending its image either way, so that a switch stays instant.
+        previewButton = Button(this).apply {
+            isAllCaps = false
+            isFocusable = false
+            visibility = View.GONE
+            setOnClickListener { setPreviewsEnabled(!previewsEnabled) }
+        }
+
         eventLog = TextView(this).apply {
             typeface = Typeface.MONOSPACE
             textSize = 11f
         }
-        val logScroll = ScrollView(this).apply {
-            isFocusable = false
-            addView(eventLog)
-        }
 
         // The panels end above the buttons that stay on top.
         val navHeight = dp(NAV_HEIGHT_DP)
-        controls = LinearLayout(this).apply {
+        // The buttons come first, so that they are at hand without scrolling
+        // when the phone lies on its side and the status is long.
+        val controlsContent = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(pad, pad, pad, navHeight)
-            addView(statusView, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
             addView(captureRow, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
             addView(monitorButton, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+            addView(previewButton, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
             addView(shortcutButton, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-            addView(logScroll, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+            addView(statusView, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+            addView(eventLog, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        }
+        // The whole panel scrolls, because the status of several PCs does not
+        // fit the height of a phone that lies on its side.
+        controls = ScrollView(this).apply {
+            isFocusable = false
+            isFillViewport = true
+            setPadding(pad, pad, pad, navHeight)
+            addView(controlsContent, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         }
 
         // The connections panel: a field to join a new PC, the joined PCs and
@@ -896,6 +918,16 @@ class MainActivity : Activity(), InputManager.InputDeviceListener {
         updateImages()
     }
 
+    private fun setPreviewsEnabled(enabled: Boolean) {
+        previewsEnabled = enabled
+        getSharedPreferences(ProbeApp.PREFS, MODE_PRIVATE).edit()
+            .putBoolean(ProbeApp.KEY_PREVIEWS_ENABLED, enabled)
+            .apply()
+        event("UI", "previews ${if (enabled) "on" else "off"}")
+        layoutImages()
+        render()
+    }
+
     /** Starts or stops the stream of every PC according to what is wanted and possible. */
     private fun updateImages() {
         for (pc in Pcs.list) {
@@ -944,12 +976,19 @@ class MainActivity : Activity(), InputManager.InputDeviceListener {
                 height = (pictureHeight * scale).roundToInt()
                 gravity = Gravity.CENTER
                 margin = 0
-            } else {
+            } else if (previewsEnabled) {
                 width = previewWidth
                 height = previewWidth * pictureHeight / pictureWidth
                 gravity = Gravity.TOP or Gravity.START
                 margin = left
                 left += previewWidth + gap
+            } else {
+                // One pixel instead of hidden: a view that is not drawn takes
+                // no pictures, and the stream of its PC would stall.
+                width = 1
+                height = 1
+                gravity = Gravity.TOP or Gravity.START
+                margin = 0
             }
             val params = view.layoutParams as FrameLayout.LayoutParams
             if (params.width != width || params.height != height || params.gravity != gravity ||
