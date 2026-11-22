@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Spatial SDK tells panels apart by a resource id. -->
+<resources>
+    <item type="id" name="monitor_panel" />
+    <item type="id" name="control_panel" />
+</resources>

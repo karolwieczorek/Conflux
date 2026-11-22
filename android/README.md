@@ -16,6 +16,16 @@ To have every build copy the APK somewhere else, for example to a folder synced 
 
 Tool versions: Android Gradle Plugin 9.5.2 with built-in Kotlin support, Gradle 9.6.0, `minSdk` 26, `compileSdk` 37.2.
 
+The Gradle project has three modules:
+
+| Module | What it is |
+|---|---|
+| `app` | This app, for a phone: its screen, the accessibility service and the start-up |
+| `shared` | What this app and the Quest client have in common: the two protocols, `InputLink`, `VideoLink`, `RemoteLog`, `ReceiverInfo`, `Pcs`, `KeyForwarder` with `KeyTracker`, and `CaptureView`. The unit tests are here |
+| `quest` | The client for the Quest 3 in Meta Spatial SDK, described in [quest/README.md](quest/README.md) |
+
+`assembleDebug` builds both apps, and `:app:assembleDebug` or `:quest:assembleDebug` one of them.
+
 ## Usage
 
 The app has three views: the screen of the PC, and two panels that lie over it, the controls and the connections. Two buttons at the bottom of the window, **Connections** and **Controls**, bring a panel up, and touching the button of the panel that is shown puts it away. While the image is off there is nothing behind the panels, so one of them stays.

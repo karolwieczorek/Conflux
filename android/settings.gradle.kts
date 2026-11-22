@@ -15,4 +15,4 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "conflux-mouse-probe"
-include(":app", ":shared")
+include(":app", ":shared", ":quest")
