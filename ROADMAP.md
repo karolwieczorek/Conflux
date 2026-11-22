@@ -97,18 +97,19 @@ From this stage on the receiver also sends, and the app is more than a probe. Th
 
 A switch closes and opens no connection. The connections to every PC stay open, and the switch only changes which PC is shown and which one receives the input.
 
-- [ ] Keep the addresses of several PCs in the app and show the connection state of each.
-- [ ] Keep the connections to all of them open at the same time.
+- [x] Keep the addresses of several PCs in the app and show the connection state of each.
+- [x] Keep the connections to all of them open at the same time.
 - [ ] Send input only to the active PC.
-- [ ] Switch the active PC by touch.
+- [x] Switch the active PC by touch.
 - [ ] Switch the active PC with a key combination that works while input is captured. The combination stays on the phone and reaches no PC.
 - [ ] On a switch, show the image of the new active PC and send the input to it, without closing or opening a connection.
 - [ ] Release buttons and keys on the previous PC at the switch, and do not carry a key held during the switch over to the new one.
 - [ ] Measure the time from the switch to the first picture of the new PC, and choose from it how a passive PC is kept ready: with its image paused, at a preview rate, or at the full rate.
 - [ ] Notice that a passive PC became unavailable, independently of how often its image is sent.
 - [ ] Carry on with the other PCs when the active or a passive PC disconnects, and connect to it again when it returns.
-- [ ] Connect to a PC outside the local network through a private network, Tailscale to begin with.
-- [ ] Measure the round trip of input and the image over that connection, and compare them with the local network.
+- [x] Connect to a PC outside the local network through a private network, Tailscale to begin with.
+- [x] Measure the round trip of input and the bit rate of the image over that connection, and compare them with the local network.
+- [ ] Measure the delay of the image over that connection.
 - [ ] Show in the receiver the address the phone can reach when the PC has more than one network, instead of only the address of the default route.
 - [ ] Remember the monitor chosen for each PC.
 - [ ] Show a passive PC as a small preview at about one picture per second, and try a lower resolution for it.
@@ -120,6 +121,16 @@ A switch closes and opens no connection. The connections to every PC stay open, 
 Every PC runs its own receiver, and the receivers do not know about each other. The phone holds all the connections and decides which PC is active.
 
 The PCs do not have to be in the same network as the phone. The first test uses one PC in the local network and one in the cloud, a Shadow PC. The connections have no authentication and no encryption, so a PC outside the local network is reached through a private network that provides both, and the port of the receiver is never opened to the internet.
+
+In the first test the phone was connected to a PC in the local network and to a Shadow PC through Tailscale, both with input and image, and switched between them by touch three times. No connection was opened or closed around a switch, and the new active PC already had its input connected and its image streaming. Over about a minute the numbers were:
+
+| | PC in the local network | Shadow PC through Tailscale |
+|---|---|---|
+| Round trip of input, median | 4.7 ms | 35 ms |
+| Image, pictures per second, median | 10 | 30 |
+| Image, bit rate, median | 0.5 Mbit/s | 2.8 Mbit/s |
+
+The image of each PC depends on what its screen shows, so the two columns compare the connections only for the round trip. The keyboard, the switch by key and a lost connection were not part of this test.
 
 This stage does not cover the layout of screens in space, which is stage 8.
 
@@ -182,4 +193,4 @@ For measurements, here and in stage 5, we assume about 30–60 FPS for the deskt
 
 We make each decision in the stage that provides the data needed to assess it. Settled so far: Kotlin for the Android app, Rust with egui for the Windows side, and TCP for input, whose round trip measured 4 to 7 ms while the mouse was moving.
 
-Stages 2 to 4 work and each has a few open items, listed above. The next stage is several PCs on Android.
+Stages 2 to 4 work and each has a few open items, listed above. Stage 5, several PCs on Android, is under way: two PCs are connected at once and switched by touch, and the rest of its list is open.

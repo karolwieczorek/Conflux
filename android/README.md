@@ -69,7 +69,7 @@ At a switch the PC that is left is told to release all buttons and keys. A key t
 
 A PC keeps its number for as long as it is joined, and a PC that joins gets the lowest number that is free. The logs of the app go to one PC, the one chosen with **Logs**. While that PC is not joined they go to the joined PC with the lowest number. The receiver of every other PC shows its input and image connections but no log connection, and with it no phone model and no capture state. The monitor shown is remembered for each PC.
 
-This has been built but not yet tried with two PCs.
+Two PCs, one in the local network and one in the cloud, were joined at once and switched by touch. The switch by Scroll Lock has not been tried yet.
 
 ## Input
 
