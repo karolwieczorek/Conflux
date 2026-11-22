@@ -21,13 +21,14 @@ The headset was not connected to the PC by a cable, so there was no debugger and
 
 ### Window
 
-- The panel started at 500×800 pixels. The user enlarged it to 1563×1103 and then to 1802×1103, with a density of 1.25 and a refresh rate of 72 Hz.
-- The largest panel is narrower than a monitor of 1920 pixels, so the image of that monitor was scaled down before the headset displayed it.
+- The panel started at 500×800 pixels. The user enlarged it in steps to 1563×1103, 1802×1103 and 2000×1200, with a density of 1.25 and a refresh rate of 72 Hz.
+- At 2000×1200 a monitor of 1920×1080 fits and is enlarged a little. In the smaller sizes its image was scaled down. Whether the panel can be made larger still was not tried.
 
 ### Image
 
 - The hardware decoder of the headset, `c2.qti.avc.decoder`, decoded the stream of both monitors. It is the decoder the phone uses.
 - The app received up to 51 pictures per second at 1920×1080, 18 in the median, depending on how much changed on the screen. No picture was skipped in 97 reports of five seconds each.
+- The user found the text legible, with no noticeable loss against Virtual Desktop on the same headset.
 
 ### Pointer capture and the mouse
 
@@ -52,12 +53,12 @@ The effect of Alt+Tab and of the Windows key on the PC was not watched, because 
 
 - An app on the Quest 3 can capture a mouse and a keyboard connected to the headset. The phone is not needed as a bridge for that.
 - The Windows key is the one key found so far that the headset does not leave to the app. It needs either a way to keep it from the system or another key that stands in for it.
-- A panel cannot show a monitor of 1920×1080 pixel for pixel. A client that puts the decoded image on a layer of its own is not bound to the size of a panel.
+- A panel is large and sharp enough for one monitor of 1920×1080. Sharpness is not what a panel lacks. What it lacks is several screens placed freely in space, which is what a client of its own is for.
 - Movement arrives 72 times a second instead of 125. Whether that is felt when working remains to be judged.
 
 ## Not tested
 
-- How legible text is. No judgement was recorded.
+- The delay of the image, and how it compares with Virtual Desktop.
 - Whether the accessibility service can be turned on in the headset, and whether it keeps the Windows key from the system.
 - The middle, back and forward buttons and horizontal scrolling.
 - Losing the connection, and leaving and returning to the app.
