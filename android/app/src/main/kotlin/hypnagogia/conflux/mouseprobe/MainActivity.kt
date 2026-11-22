@@ -1,5 +1,15 @@
 package hypnagogia.conflux.mouseprobe
 
+
+import hypnagogia.conflux.shared.CaptureView
+import hypnagogia.conflux.shared.InputLink
+import hypnagogia.conflux.shared.InputProtocol
+import hypnagogia.conflux.shared.KeyForwarder
+import hypnagogia.conflux.shared.Pc
+import hypnagogia.conflux.shared.Pcs
+import hypnagogia.conflux.shared.ReceiverInfo
+import hypnagogia.conflux.shared.RemoteLog
+import hypnagogia.conflux.shared.VideoLink
 import android.app.Activity
 import android.content.Intent
 import android.graphics.SurfaceTexture

@@ -1,4 +1,4 @@
-package hypnagogia.conflux.mouseprobe
+package hypnagogia.conflux.shared
 
 import java.io.IOException
 import java.net.InetSocketAddress

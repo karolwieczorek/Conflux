@@ -1,5 +1,8 @@
 package hypnagogia.conflux.mouseprobe
 
+
+import hypnagogia.conflux.shared.Pcs
+import hypnagogia.conflux.shared.RemoteLog
 import android.app.Application
 import android.os.Build
 

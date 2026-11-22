@@ -1,4 +1,4 @@
-package hypnagogia.conflux.mouseprobe
+package hypnagogia.conflux.shared
 
 import android.os.Build
 import android.view.InputDevice

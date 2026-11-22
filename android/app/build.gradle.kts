@@ -27,7 +27,7 @@ android {
 }
 
 dependencies {
-    testImplementation("junit:junit:4.13.2")
+    implementation(project(":shared"))
 }
 
 // Copies the debug APK after each build to the folder named by apk.copy.dir in

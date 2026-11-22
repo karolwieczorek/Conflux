@@ -1,4 +1,4 @@
-package hypnagogia.conflux.mouseprobe
+package hypnagogia.conflux.shared
 
 import android.os.SystemClock
 import java.io.EOFException

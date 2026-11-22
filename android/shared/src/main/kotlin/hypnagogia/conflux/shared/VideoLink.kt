@@ -1,4 +1,4 @@
-package hypnagogia.conflux.mouseprobe
+package hypnagogia.conflux.shared
 
 import android.media.MediaCodec
 import android.media.MediaFormat

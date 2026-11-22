@@ -1,5 +1,8 @@
 package hypnagogia.conflux.mouseprobe
 
+
+import hypnagogia.conflux.shared.KeyForwarder
+import hypnagogia.conflux.shared.RemoteLog
 import android.accessibilityservice.AccessibilityService
 import android.content.Intent
 import android.view.KeyEvent

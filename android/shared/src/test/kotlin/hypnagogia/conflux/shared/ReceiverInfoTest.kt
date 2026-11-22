@@ -1,4 +1,4 @@
-package hypnagogia.conflux.mouseprobe
+package hypnagogia.conflux.shared
 
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
