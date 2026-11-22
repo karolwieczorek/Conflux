@@ -7,21 +7,21 @@ class KeyTrackerTest {
 
     private val a = 30
     private val ctrl = 29
-    private val scrollLock = 70
+    private val f1 = 59
 
-    /** The decision as three letters, for example "T F -" for taken, forwarded and no switch. */
+    /** The decision as three letters, for example "T F -" for taken, forwarded and no command. */
     private fun KeyTracker.key(
         scanCode: Int,
         pressed: Boolean,
         repeat: Boolean = false,
         capturing: Boolean = true,
-        switchKey: Boolean = false,
+        shortcut: Boolean = false,
     ): String {
-        val decision = onKey(scanCode, pressed, repeat, capturing, switchKey)
+        val decision = onKey(scanCode, pressed, repeat, capturing, shortcut)
         return listOf(
             if (decision.take) "T" else "-",
             if (decision.forward) "F" else "-",
-            if (decision.switch) "S" else "-",
+            if (decision.command) "C" else "-",
         ).joinToString(" ")
     }
 
@@ -55,31 +55,66 @@ class KeyTrackerTest {
     }
 
     @Test
-    fun theSwitchKeyAsksForASwitchOnceAndReachesNoPc() {
+    fun aShortcutIsACommandOnceAndReachesNoPc() {
         val tracker = KeyTracker()
-        assertEquals("T - S", tracker.key(scrollLock, pressed = true, switchKey = true))
-        assertEquals("T - -", tracker.key(scrollLock, pressed = true, repeat = true, switchKey = true))
-        assertEquals("T - -", tracker.key(scrollLock, pressed = false, switchKey = true))
+        assertEquals("T - C", tracker.key(f1, pressed = true, shortcut = true))
+        assertEquals("T - -", tracker.key(f1, pressed = true, repeat = true, shortcut = true))
+        assertEquals("T - -", tracker.key(f1, pressed = false, shortcut = true))
     }
 
     @Test
-    fun theSwitchKeyDoesNothingWithoutCapture() {
+    fun aShortcutDoesNothingWithoutCapture() {
         val tracker = KeyTracker()
-        assertEquals("- - -", tracker.key(scrollLock, pressed = true, capturing = false, switchKey = true))
-        assertEquals("- - -", tracker.key(scrollLock, pressed = false, capturing = false, switchKey = true))
+        assertEquals("- - -", tracker.key(f1, pressed = true, capturing = false, shortcut = true))
+        assertEquals("- - -", tracker.key(f1, pressed = false, capturing = false, shortcut = true))
+    }
+
+    @Test
+    fun theKeyOfAShortcutReachesNoPcAfterTheModifiersWereLetGo() {
+        val tracker = KeyTracker()
+        assertEquals("T - C", tracker.key(f1, pressed = true, shortcut = true))
+        // With Ctrl and Alt up, the key alone is no shortcut any more.
+        assertEquals("T - -", tracker.key(f1, pressed = true, repeat = true, shortcut = false))
+        assertEquals("T - -", tracker.key(f1, pressed = false, shortcut = false))
+    }
+
+    @Test
+    fun theKeyOfAShortcutIsAnOrdinaryKeyWithoutTheModifiers() {
+        val tracker = KeyTracker()
+        assertEquals("T F -", tracker.key(f1, pressed = true))
+        assertEquals("T F -", tracker.key(f1, pressed = false))
+
+        // And again after it was used in a shortcut.
+        assertEquals("T - C", tracker.key(f1, pressed = true, shortcut = true))
+        assertEquals("T - -", tracker.key(f1, pressed = false, shortcut = true))
+        assertEquals("T F -", tracker.key(f1, pressed = true))
+        assertEquals("T F -", tracker.key(f1, pressed = false))
+    }
+
+    @Test
+    fun aShortcutWorksAgainWhileTheModifiersStayDown() {
+        val tracker = KeyTracker()
+        assertEquals("T F -", tracker.key(ctrl, pressed = true))
+        assertEquals("T - C", tracker.key(f1, pressed = true, shortcut = true))
+        tracker.switched()
+        assertEquals("T - -", tracker.key(f1, pressed = false, shortcut = true))
+
+        // Ctrl was never let go, and the next press still switches.
+        assertEquals("T - C", tracker.key(f1, pressed = true, shortcut = true))
+        assertEquals("T - -", tracker.key(f1, pressed = false, shortcut = true))
     }
 
     @Test
     fun aKeyHeldDuringASwitchDoesNotReachTheNewPc() {
         val tracker = KeyTracker()
         assertEquals("T F -", tracker.key(ctrl, pressed = true))
-        assertEquals("T - S", tracker.key(scrollLock, pressed = true, switchKey = true))
+        assertEquals("T - C", tracker.key(f1, pressed = true, shortcut = true))
         tracker.switched()
 
         // Its repeats and its release are kept from the phone and from the PC.
         assertEquals("T - -", tracker.key(ctrl, pressed = true, repeat = true))
         assertEquals("T - -", tracker.key(ctrl, pressed = false))
-        assertEquals("T - -", tracker.key(scrollLock, pressed = false, switchKey = true))
+        assertEquals("T - -", tracker.key(f1, pressed = false, shortcut = true))
     }
 
     @Test

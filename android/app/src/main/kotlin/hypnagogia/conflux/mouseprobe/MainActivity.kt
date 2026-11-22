@@ -121,6 +121,7 @@ class MainActivity : Activity(), InputManager.InputDeviceListener {
         setContentView(buildUi())
         Pcs.onSwitched = { onPcSwitched() }
         Pcs.onChanged = { onPcsChanged() }
+        KeyForwarder.onScreenSwitch = { showNextMonitor() }
         val prefs = getSharedPreferences(ProbeApp.PREFS, MODE_PRIVATE)
         previewsEnabled = prefs.getBoolean(ProbeApp.KEY_PREVIEWS_ENABLED, true)
         syncImageViews()
@@ -171,6 +172,7 @@ class MainActivity : Activity(), InputManager.InputDeviceListener {
         inputManager.unregisterInputDeviceListener(this)
         Pcs.onSwitched = null
         Pcs.onChanged = null
+        KeyForwarder.onScreenSwitch = null
         for (pc in Pcs.list) {
             pc.video.onSizeChanged = null
             pc.video.hide()

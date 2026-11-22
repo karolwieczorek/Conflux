@@ -47,6 +47,8 @@ Two more buttons stay on top, in the other bottom corner, so that they can be us
 - **Switch PC** appears while more than one PC is joined. It makes the next PC the active one.
 - **Switch screen** appears while the image is on and the active PC has more than one monitor. It moves on to the next monitor, like the button in the controls.
 
+While input is captured, both have a shortcut on the keyboard: Ctrl+Alt+F1 switches the PC and Ctrl+Alt+F2 the screen.
+
 ### Status
 
 The status in the controls shows the version of the app, the capture state, the connected mice, the sum of relative movement, the number of events and samples, the pressed buttons and the sum of scrolling. Below that it lists the PCs, each with the state of its input connection, the round trip of the last ping and the state of its image. The active PC is marked with `>`. The last line is the state of the log connection. The list below holds the last 200 events, newest first. Movement does not go to the list, only to the counters and the logs.
@@ -60,16 +62,16 @@ The connections to all joined PCs stay open. Joining or leaving one PC does not 
 A switch makes another PC the active one. It closes and opens no connection: the input goes to the other PC from then on, and the images swap places. There are three ways to switch:
 
 - the **Switch PC** button, by touch, which moves on to the next PC and after the last to the first,
-- the Scroll Lock key, while input is captured, which does the same,
+- Ctrl+Alt+F1, while input is captured, which does the same,
 - **Control** next to a PC in the connections panel.
 
-With more than one PC joined, Scroll Lock is used up by the switch and reaches no PC. With one PC it goes to the PC like any other key.
+Ctrl+Alt+F2 moves on to the next monitor of the active PC in the same way. While input is captured, these two shortcuts belong to the app and reach no PC, whether or not there is another PC or monitor to switch to. Ctrl and Alt themselves go to the PC as they are pressed, and F1 and F2 without them are ordinary keys.
 
 At a switch the PC that is left is told to release all buttons and keys. A key that is held during the switch does not reach the new PC until it is pressed again.
 
 A PC keeps its number for as long as it is joined, and a PC that joins gets the lowest number that is free. The logs of the app go to one PC, the one chosen with **Logs**. While that PC is not joined they go to the joined PC with the lowest number. The receiver of every other PC shows its input and image connections but no log connection, and with it no phone model and no capture state. The monitor shown is remembered for each PC.
 
-Two PCs, one in the local network and one in the cloud, were joined at once and switched by touch. The switch by Scroll Lock has not been tried yet.
+Two PCs, one in the local network and one in the cloud, were joined at once and switched by touch. The shortcuts on the keyboard have not been tried yet.
 
 ## Input
 

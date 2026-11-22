@@ -13,8 +13,9 @@ import java.util.concurrent.atomic.AtomicLong
  * activity sees what is left, which is everything when the service is off.
  * Both call in on the main thread.
  *
- * While more than one PC is connected, Scroll Lock switches to the next PC
- * and reaches none of them.
+ * While input is captured, two shortcuts belong to the app and reach no PC:
+ * Ctrl+Alt+F1 switches to the next PC, and Ctrl+Alt+F2 to the next monitor of
+ * the active PC.
  */
 object KeyForwarder {
     class Result(val consumed: Boolean, val description: String)
@@ -22,6 +23,9 @@ object KeyForwarder {
     /** True while input is captured, set by the activity. */
     @Volatile
     var capturing = false
+
+    /** Shows the next monitor of the active PC. Set by the activity, which owns the image. */
+    var onScreenSwitch: (() -> Unit)? = null
 
     val keysSent = AtomicLong()
 
@@ -36,7 +40,7 @@ object KeyForwarder {
                 pressed = pressed,
                 repeat = e.repeatCount > 0,
                 capturing = capturing,
-                switchKey = e.keyCode == KeyEvent.KEYCODE_SCROLL_LOCK && Pcs.list.size > 1,
+                shortcut = isShortcut(e),
             )
         }
         if (decision.forward) {
@@ -56,12 +60,22 @@ object KeyForwarder {
         RemoteLog.log("KEY", description)
 
         // After the log line of the key, so that the log reads in order.
-        if (decision.switch) Pcs.switchToNext("key")
+        if (decision.command) {
+            when (e.keyCode) {
+                KeyEvent.KEYCODE_F1 -> Pcs.switchToNext("key")
+                KeyEvent.KEYCODE_F2 -> onScreenSwitch?.invoke()
+            }
+        }
         return Result(decision.take, description)
     }
 
     /** The active PC changed. Keys held now stay with the PC that was left. */
     fun switched() = tracker.switched()
+
+    /** Ctrl+Alt+F1 or Ctrl+Alt+F2, with either Ctrl and either Alt. */
+    private fun isShortcut(e: KeyEvent): Boolean =
+        e.isCtrlPressed && e.isAltPressed &&
+            (e.keyCode == KeyEvent.KEYCODE_F1 || e.keyCode == KeyEvent.KEYCODE_F2)
 
     /** True for keys of a keyboard connected to the phone, not its own buttons or the on-screen keyboard. */
     private fun isPhysicalKeyboard(e: KeyEvent): Boolean {
@@ -79,9 +93,9 @@ object KeyForwarder {
 class KeyTracker {
     /**
      * [take] keeps the event from the phone, [forward] sends it to the active
-     * PC, and [switch] asks for the next PC.
+     * PC, and [command] says that the press is a shortcut of the app.
      */
-    class Decision(val take: Boolean, val forward: Boolean, val switch: Boolean)
+    class Decision(val take: Boolean, val forward: Boolean, val command: Boolean)
 
     /** Scan codes of keys whose press was taken, so that their release is taken too. */
     private val taken = HashSet<Int>()
@@ -89,24 +103,41 @@ class KeyTracker {
     /** Taken keys that were down at a switch. They were pressed for the PC that was left. */
     private val stale = HashSet<Int>()
 
-    fun onKey(scanCode: Int, pressed: Boolean, repeat: Boolean, capturing: Boolean, switchKey: Boolean): Decision {
+    /**
+     * Taken keys whose press was a shortcut of the app. Their repeats and
+     * their release reach no PC either, also after the modifiers were let go.
+     */
+    private val commands = HashSet<Int>()
+
+    /** [shortcut] says that the key together with the modifiers held is a shortcut of the app. */
+    fun onKey(scanCode: Int, pressed: Boolean, repeat: Boolean, capturing: Boolean, shortcut: Boolean): Decision {
         val take: Boolean
         val wasStale: Boolean
+        val wasCommand: Boolean
+        var command = false
         if (pressed) {
             take = capturing
             // Taking only one half of a press would leave the phone with a
             // key that never went down or never came up.
             if (take) taken.add(scanCode) else taken.remove(scanCode)
             // A new press means the key came up in between, seen or not.
-            if (!repeat || !take) stale.remove(scanCode)
+            if (!repeat || !take) {
+                stale.remove(scanCode)
+                commands.remove(scanCode)
+            }
+            if (take && !repeat && shortcut) {
+                commands.add(scanCode)
+                command = true
+            }
             wasStale = scanCode in stale
+            wasCommand = scanCode in commands
         } else {
             take = taken.remove(scanCode)
             wasStale = stale.remove(scanCode)
+            wasCommand = commands.remove(scanCode)
         }
         if (!take) return IGNORED
-        if (switchKey) return Decision(take = true, forward = false, switch = pressed && !repeat)
-        return Decision(take = true, forward = !wasStale, switch = false)
+        return Decision(take = true, forward = !wasStale && !wasCommand, command = command)
     }
 
     /** The active PC changed, so no key that is down now belongs to the new one. */
@@ -115,6 +146,6 @@ class KeyTracker {
     }
 
     companion object {
-        val IGNORED = Decision(take = false, forward = false, switch = false)
+        val IGNORED = Decision(take = false, forward = false, command = false)
     }
 }
