@@ -132,6 +132,9 @@ class MainActivity : Activity(), InputManager.InputDeviceListener {
 
     private fun toggleCapture() {
         if (captureView.hasPointerCapture()) {
+            // Without this line a release by the user cannot be told apart from
+            // one by the system, which only shows up as "state=off".
+            event("CAPTURE", "release requested by user")
             captureView.releasePointerCapture()
             return
         }
