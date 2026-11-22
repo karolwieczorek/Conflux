@@ -138,6 +138,7 @@ This stage does not cover the layout of screens in space, which is stage 8.
 
 **Goal:** bring what works on the phone to the Quest 3, with the PC screen as a flat screen in VR.
 
+- [x] Run the app of stage 5 on the Quest 3 as a flat panel and check what it gets there: the image, relative mouse movement, buttons, the wheel and keys.
 - [ ] Display the stream of stage 4 as a flat screen in VR and compare its legibility and delay with Virtual Desktop.
 - [ ] Decide the role of ALVR: the base of the Quest client, or a source of parts for a client of our own.
 - [ ] Check that input sent through the phone works alongside the VR session.
@@ -148,6 +149,8 @@ This stage does not cover the layout of screens in space, which is stage 8.
 **Done when:** the Windows desktop can be seen and operated in the headset with a mouse and keyboard, without reaching for the computer and without Virtual Desktop.
 
 The input can come from a mouse and keyboard connected to the Quest, or stay with the phone as a bridge. Which it is depends on what the Quest allows an app to capture.
+
+The first test, described in [docs/quest-first-test.md](docs/quest-first-test.md), ran the unchanged app as a flat panel. The Quest lets it capture the mouse and the keyboard: relative movement, buttons, the wheel and keys reached the PC, Alt+Tab included. The Windows key reaches the PC too, but the headset also opens its own menu on it and ends the capture. A panel is at most 1802 pixels wide, less than a monitor, which is one reason for a client that puts the image on a layer of its own.
 
 The existing ALVR + SteamVR + Desktop+ setup is the reference point for tests. ALVR streams frames rendered for VR, in which a desktop is sampled twice and text loses sharpness, so a stream of the monitor itself may suit desktops better. The comparison in this stage decides.
 
