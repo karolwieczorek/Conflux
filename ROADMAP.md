@@ -34,12 +34,13 @@ To begin with, logs are lines of text sent over TCP, and the PC address is typed
 **Goal:** a physical mouse connected to the smartphone controls the desktop of one Windows computer.
 
 - [x] Choose the transport and a minimal event format based on the experiment. They are described in [docs/input-protocol.md](docs/input-protocol.md).
-- [ ] Build the sender on Android and the receiver on Windows.
-- [ ] Send input events over a separate connection from the logs, so that logging does not delay cursor movement.
-- [ ] Reproduce relative movement, the left and right buttons and scrolling.
-- [ ] Preserve the order of button presses and releases, so that holding and dragging work.
+- [x] Build the sender on Android and the receiver on Windows.
+- [x] Send input events over a separate connection from the logs, so that logging does not delay cursor movement.
+- [x] Reproduce relative movement, the left and right buttons and scrolling.
+- [x] Preserve the order of button presses and releases, so that holding and dragging work.
 - [ ] Release buttons on the PC when the connection drops or capture ends, including when the app loses focus or the mouse is disconnected.
-- [ ] Show the connection state and allow reconnecting without leaving buttons pressed.
+- [x] Show the connection state.
+- [ ] Allow reconnecting without leaving buttons pressed.
 - [ ] Describe how to run it and the limitations observed in tests on Windows 11.
 
 **Done when:** the PC monitor shows that the mouse connected to the phone can point, click, drag and scroll. If the connection drops during a drag, the button is released. After capture is turned off, the mouse operates the phone again.
