@@ -10,12 +10,12 @@ The connection exists only while the app shows the image. The receiver starts ca
 
 ## Messages
 
-After `CFXV` the phone sends the protocol version, currently `1`, and what it asks for. Numbers are little-endian.
+After `CFXV` the phone sends the protocol version, currently `2`, and what it asks for. Numbers are little-endian. Version 2 added the list of monitors.
 
 | Field | Type | Meaning |
 |---|---|---|
-| Version | `u8` | `1` |
-| Monitor | `u8` | Index of the monitor, `0` for the primary one |
+| Version | `u8` | `2` |
+| Monitor | `u8` | Index of the monitor in the list the receiver sends |
 | Frame rate | `u8` | Highest number of pictures per second, `0` for the default of 60 |
 | Bit rate | `u32` | Highest bit rate in kbit/s, `0` for the default of 12000 |
 
@@ -27,8 +27,11 @@ Everything after that comes from the receiver. Each message is one type byte fol
 | `2` | Picture | `flags: u8`, `timestamp: u32`, `length: u32`, data | One encoded picture. Bit 0 of the flags marks a keyframe. The timestamp is in milliseconds since the stream started |
 | `3` | Error | `length: u16`, text | Why the stream cannot start or stopped, in UTF-8. The receiver closes the connection after it |
 | `4` | Keep-alive | none | Sent when no picture was sent for half a second |
+| `5` | Monitors | `count: u8`, `shown: u8`, then per monitor `width: u16`, `height: u16`, `flags: u8` | The monitors of the PC and the index of the one being sent. Bit 0 of the flags marks the primary monitor. Sent first, before the config |
 
 The only codec so far is `1`, H.264. Parameter sets and pictures are Annex B byte streams, in which every NAL unit starts with `00 00 00 01`.
+
+To show another monitor the phone closes the connection and opens a new one with the other index. When the index asked for does not exist, for example because a monitor was unplugged, the receiver sends the first monitor and says so in `shown`.
 
 ## Rules for the receiver
 

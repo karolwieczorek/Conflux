@@ -120,9 +120,9 @@ class InputQueueTest {
     @Test
     fun imageRequestIsTheMagicNumberTheVersionAndThreeFields() {
         // The receiver reads the same layout in video.rs.
-        assertArrayEquals(bytes(0x43, 0x46, 0x58, 0x56, 1, 0, 0, 0, 0, 0, 0), VideoProtocol.request(0, 0, 0))
+        assertArrayEquals(bytes(0x43, 0x46, 0x58, 0x56, 2, 0, 0, 0, 0, 0, 0), VideoProtocol.request(0, 0, 0))
         assertArrayEquals(
-            bytes(0x43, 0x46, 0x58, 0x56, 1, 1, 30, 0x40, 0x1F, 0, 0),
+            bytes(0x43, 0x46, 0x58, 0x56, 2, 1, 30, 0x40, 0x1F, 0, 0),
             VideoProtocol.request(monitor = 1, fps = 30, bitrateKbps = 8_000),
         )
     }

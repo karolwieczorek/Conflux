@@ -17,15 +17,17 @@ use std::thread;
 use std::time::Duration;
 
 use crate::hub::{self, Hub};
+use crate::monitors::{self, Monitor};
 
 /// The first bytes of an image connection.
 pub const MAGIC: [u8; 4] = *b"CFXV";
-const VERSION: u8 = 1;
+const VERSION: u8 = 2;
 
 const CONFIG: u8 = 1;
 const FRAME: u8 = 2;
 const ERROR: u8 = 3;
 const KEEP_ALIVE: u8 = 4;
+const MONITORS: u8 = 5;
 
 const CODEC_H264: u8 = 1;
 const FLAG_KEYFRAME: u8 = 1;
@@ -77,14 +79,31 @@ impl Request {
         })
     }
 
-    fn describe(&self, encoder: &str) -> String {
+    fn describe(&self, encoder: &str, monitors: &[Monitor]) -> String {
+        let size = monitors
+            .get(usize::from(self.monitor))
+            .map(|monitor| format!(" ({}x{})", monitor.width, monitor.height))
+            .unwrap_or_default();
         format!(
-            "monitor {}, up to {} fps and {} Mbit/s, {encoder}",
+            "monitor {} of {}{size}, up to {} fps and {} Mbit/s, {encoder}",
             self.monitor + 1,
+            monitors.len(),
             self.fps,
             self.bitrate_kbps as f32 / 1000.0
         )
     }
+}
+
+/// Tells the phone which monitors exist and which one it is getting.
+fn write_monitors(writer: &mut impl Write, monitors: &[Monitor], shown: u8) -> io::Result<()> {
+    let monitors = &monitors[..monitors.len().min(usize::from(u8::MAX))];
+    let mut message = vec![MONITORS, monitors.len() as u8, shown];
+    for monitor in monitors {
+        message.extend_from_slice(&monitor.width.to_le_bytes());
+        message.extend_from_slice(&monitor.height.to_le_bytes());
+        message.push(u8::from(monitor.primary));
+    }
+    writer.write_all(&message)
 }
 
 /// The ffmpeg command line: capture one monitor with the cursor, encode it for
@@ -469,6 +488,17 @@ pub fn run(mut stream: TcpStream, peer: &str, hub: &Mutex<Hub>) {
         }
     };
 
+    let monitors = monitors::list();
+    let mut request = request;
+    // A monitor that is gone, for example after unplugging it, becomes the first one.
+    if usize::from(request.monitor) >= monitors.len() {
+        request.monitor = 0;
+    }
+    if let Err(error) = write_monitors(&mut stream, &monitors, request.monitor) {
+        hub::lock(hub).note(&format!("image for {peer} failed: {error}"));
+        return;
+    }
+
     let encoder_name = hub::lock(hub).video_encoder.clone();
     let (encoder, stdout, stderr) = match Encoder::start(&request, &encoder_name) {
         Ok(started) => started,
@@ -485,7 +515,7 @@ pub fn run(mut stream: TcpStream, peer: &str, hub: &Mutex<Hub>) {
         }
     };
 
-    hub::lock(hub).image_started(peer, &request.describe(&encoder_name));
+    hub::lock(hub).image_started(peer, &request.describe(&encoder_name, &monitors));
     let dropped = Arc::new(AtomicU64::new(0));
     let (queue, packets) = mpsc::sync_channel(QUEUE_FRAMES);
     let pump_dropped = Arc::clone(&dropped);
@@ -642,6 +672,40 @@ mod tests {
                 2, 1, 4, 3, 2, 1, 2, 0, 0, 0, 5, 6, // frame
                 3, 2, 0, b'n', b'o', // error
             ]
+        );
+    }
+
+    #[test]
+    fn writes_the_monitor_list_and_describes_the_choice() {
+        let monitors = [
+            Monitor {
+                width: 1920,
+                height: 1080,
+                primary: true,
+            },
+            Monitor {
+                width: 1680,
+                height: 1050,
+                primary: false,
+            },
+        ];
+        let mut bytes = Vec::new();
+        write_monitors(&mut bytes, &monitors, 1).unwrap();
+        assert_eq!(
+            bytes,
+            [
+                5, 2, 1, 0x80, 0x07, 0x38, 0x04, 1, 0x90, 0x06, 0x1A, 0x04, 0
+            ]
+        );
+
+        let request = Request {
+            monitor: 1,
+            fps: 60,
+            bitrate_kbps: 12_000,
+        };
+        assert_eq!(
+            request.describe("h264_nvenc", &monitors),
+            "monitor 2 of 2 (1680x1050), up to 60 fps and 12 Mbit/s, h264_nvenc"
         );
     }
 

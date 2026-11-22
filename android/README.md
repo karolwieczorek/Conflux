@@ -20,6 +20,7 @@ Tool versions: Android Gradle Plugin 9.5.2 with built-in Kotlin support, Gradle 
 
 - **Capture input** turns pointer capture on. From then on the mouse and the keyboard control the PC instead of the phone. The button is operated by touch, and the input is released the same way.
 - **Show PC screen** shows the image of the PC behind the controls and hides the controls. **Controls**, at the bottom of the screen, brings them back. The image is independent of the input: either can be on without the other.
+- **Monitor 1 of 2: show the next one** appears while the image is on and the PC has more than one monitor. It moves on to the next monitor, and the choice is remembered.
 - **Clear** resets the counters and the event list on the screen.
 - **Connect** opens the input and the log connection to the address entered as `host` or `host:port`. The default port is 47800. The address is remembered, and the connections resume when the app is started again.
 

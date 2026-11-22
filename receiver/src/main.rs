@@ -11,6 +11,7 @@
 mod hub;
 mod input;
 mod keys;
+mod monitors;
 mod system_input;
 mod ui;
 mod video;

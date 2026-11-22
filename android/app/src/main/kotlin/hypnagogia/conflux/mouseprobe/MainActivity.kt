@@ -44,6 +44,7 @@ class MainActivity : Activity(), InputManager.InputDeviceListener {
     private lateinit var controls: View
     private lateinit var videoView: SurfaceView
     private lateinit var screenButton: Button
+    private lateinit var monitorButton: Button
     private lateinit var menuButton: Button
     private lateinit var captureButton: Button
     private lateinit var addressField: EditText
@@ -74,6 +75,7 @@ class MainActivity : Activity(), InputManager.InputDeviceListener {
     // The image of the PC. It is shown when the user turned it on, an address
     // is connected and the surface exists.
     private var imageEnabled = false
+    private var imageMonitor = 0
     private var imageSurface: Surface? = null
     private var imagePictures = 0L
     private var imageBytes = 0L
@@ -93,9 +95,9 @@ class MainActivity : Activity(), InputManager.InputDeviceListener {
         inputManager = getSystemService(InputManager::class.java)
         setContentView(buildUi())
         VideoLink.onSizeChanged = { _, _ -> layoutImage() }
-        if (getSharedPreferences(ProbeApp.PREFS, MODE_PRIVATE).getBoolean(ProbeApp.KEY_IMAGE_ENABLED, false)) {
-            setImageEnabled(true)
-        }
+        val prefs = getSharedPreferences(ProbeApp.PREFS, MODE_PRIVATE)
+        imageMonitor = prefs.getInt(ProbeApp.KEY_IMAGE_MONITOR, 0)
+        if (prefs.getBoolean(ProbeApp.KEY_IMAGE_ENABLED, false)) setImageEnabled(true)
 
         // A mouse right-click arrives as "back" when the pointer is not captured.
         // Ignoring it keeps the app open, so the event can be observed.
@@ -451,6 +453,13 @@ class MainActivity : Activity(), InputManager.InputDeviceListener {
         }
         connectButton.text = if (RemoteLog.endpoint != null) "Disconnect" else "Connect"
         screenButton.text = if (imageEnabled) "Hide PC screen" else "Show PC screen"
+        val monitors = VideoLink.monitors
+        val shown = monitors.getOrNull(VideoLink.shownMonitor)
+        monitorButton.visibility = if (imageEnabled && monitors.size > 1 && shown != null) View.VISIBLE else View.GONE
+        if (shown != null) {
+            monitorButton.text = "Monitor ${VideoLink.shownMonitor + 1} of ${monitors.size} " +
+                "(${shown.width}x${shown.height}): show the next one"
+        }
         shortcutButton.visibility = if (KeyCaptureService.running) View.GONE else View.VISIBLE
         if (recentDirty) {
             eventLog.text = recentLines.joinToString("\n")
@@ -559,6 +568,14 @@ class MainActivity : Activity(), InputManager.InputDeviceListener {
             addView(connectButton, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
         }
 
+        // Shown only while the image is on and the PC has more than one monitor.
+        monitorButton = Button(this).apply {
+            isAllCaps = false
+            isFocusable = false
+            visibility = View.GONE
+            setOnClickListener { showNextMonitor() }
+        }
+
         // Shown only while the accessibility service is off. Only the user can
         // turn it on, in the system settings.
         shortcutButton = Button(this).apply {
@@ -583,6 +600,7 @@ class MainActivity : Activity(), InputManager.InputDeviceListener {
             addView(statusView, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
             addView(captureRow, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
             addView(networkRow, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+            addView(monitorButton, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
             addView(shortcutButton, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
             addView(logScroll, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
         }
@@ -639,10 +657,22 @@ class MainActivity : Activity(), InputManager.InputDeviceListener {
         val endpoint = RemoteLog.endpoint
         val surface = imageSurface
         if (imageEnabled && endpoint != null && surface != null) {
-            VideoLink.show(endpoint, surface)
+            VideoLink.show(endpoint, surface, imageMonitor)
         } else {
             VideoLink.hide()
         }
+    }
+
+    /** Moves on to the next monitor of the PC, and from the last back to the first. */
+    private fun showNextMonitor() {
+        val count = VideoLink.monitors.size
+        if (count < 2) return
+        imageMonitor = (VideoLink.shownMonitor + 1) % count
+        getSharedPreferences(ProbeApp.PREFS, MODE_PRIVATE).edit()
+            .putInt(ProbeApp.KEY_IMAGE_MONITOR, imageMonitor)
+            .apply()
+        event("UI", "image monitor=${imageMonitor + 1}/$count")
+        updateImage()
     }
 
     /** Sizes the image to fill the window while keeping the proportions of the PC screen. */

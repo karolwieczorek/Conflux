@@ -38,5 +38,6 @@ class ProbeApp : Application() {
         const val KEY_LOG_TARGET = "log_target"
         const val KEY_LOG_ENABLED = "log_enabled"
         const val KEY_IMAGE_ENABLED = "image_enabled"
+        const val KEY_IMAGE_MONITOR = "image_monitor"
     }
 }

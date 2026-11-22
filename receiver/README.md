@@ -43,7 +43,7 @@ Limitations:
 
 ## Image
 
-When the app asks for it, the receiver sends the image of one monitor, including the mouse cursor. The format and the measurements behind it are in [docs/image-protocol.md](../docs/image-protocol.md).
+When the app asks for it, the receiver sends the image of one monitor, including the mouse cursor. The app chooses the monitor from the list the receiver gives it. The format and the measurements behind it are in [docs/image-protocol.md](../docs/image-protocol.md).
 
 Capturing and encoding are done by ffmpeg, which the receiver starts for as long as a phone shows the image. ffmpeg has to be installed and in `PATH`, in a version that has the `gfxcapture` filter. Version 9.0 was used.
 

@@ -21,12 +21,13 @@ import kotlin.concurrent.withLock
 
 /** Wire format of the image channel, described in docs/image-protocol.md. */
 object VideoProtocol {
-    const val VERSION = 1
+    const val VERSION = 2
 
     const val CONFIG = 1
     const val FRAME = 2
     const val ERROR = 3
     const val KEEP_ALIVE = 4
+    const val MONITORS = 5
 
     const val CODEC_H264 = 1
     const val FLAG_KEYFRAME = 1
@@ -61,7 +62,10 @@ object VideoLink {
 
     enum class State { OFF, CONNECTING, STREAMING }
 
-    private class Target(val endpoint: RemoteLog.Endpoint, val surface: Surface)
+    /** A monitor of the PC, as the PC describes it. */
+    class Monitor(val width: Int, val height: Int, val primary: Boolean)
+
+    private class Target(val endpoint: RemoteLog.Endpoint, val surface: Surface, val monitor: Int)
 
     @Volatile
     var state = State.OFF
@@ -78,6 +82,16 @@ object VideoLink {
 
     @Volatile
     var height = 0
+        private set
+
+    /** The monitors of the PC, empty until the PC has listed them. */
+    @Volatile
+    var monitors: List<Monitor> = emptyList()
+        private set
+
+    /** Index of the monitor being shown. The PC falls back to the first when the one asked for is gone. */
+    @Volatile
+    var shownMonitor = 0
         private set
 
     val pictures = AtomicLong()
@@ -101,12 +115,16 @@ object VideoLink {
         thread(name = "video-link", isDaemon = true) { run() }
     }
 
-    /** Shows the image of the PC at [endpoint] on [surface]. */
-    fun show(endpoint: RemoteLog.Endpoint, surface: Surface) {
+    /** Shows monitor number [monitor] of the PC at [endpoint] on [surface]. */
+    fun show(endpoint: RemoteLog.Endpoint, surface: Surface, monitor: Int) {
         val current = target
-        if (current != null && current.endpoint == endpoint && current.surface === surface) return
+        if (current != null && current.endpoint == endpoint && current.surface === surface &&
+            current.monitor == monitor
+        ) {
+            return
+        }
         lastError = null
-        target = Target(endpoint, surface)
+        target = Target(endpoint, surface, monitor)
         interrupt()
     }
 
@@ -170,7 +188,8 @@ object VideoLink {
             connection.connect(InetSocketAddress(wanted.endpoint.host, wanted.endpoint.port), CONNECT_TIMEOUT_MS)
             connection.soTimeout = SILENCE_LIMIT_MS
             socket = connection
-            connection.getOutputStream().write(VideoProtocol.request(monitor = 0, fps = 0, bitrateKbps = 0))
+            connection.getOutputStream()
+                .write(VideoProtocol.request(monitor = wanted.monitor, fps = 0, bitrateKbps = 0))
 
             val input = DataInputStream(BufferedInputStream(connection.getInputStream(), 256 * 1024))
             var picture = ByteArray(256 * 1024)
@@ -189,7 +208,11 @@ object VideoLink {
                         decoder = Decoder(wanted.surface, parameters)
                         lastError = null
                         state = State.STREAMING
-                        RemoteLog.log("VIDEO", "started from=${wanted.endpoint} decoder=\"${decoder.name}\"")
+                        RemoteLog.log(
+                            "VIDEO",
+                            "started from=${wanted.endpoint} monitor=${shownMonitor + 1}/${monitors.size} " +
+                                "decoder=\"${decoder.name}\"",
+                        )
                     }
                     VideoProtocol.FRAME -> {
                         val flags = input.readUnsignedByte()
@@ -207,6 +230,15 @@ object VideoLink {
                         throw IOException(String(message, Charsets.UTF_8))
                     }
                     VideoProtocol.KEEP_ALIVE -> {}
+                    VideoProtocol.MONITORS -> {
+                        val count = input.readUnsignedByte()
+                        shownMonitor = input.readUnsignedByte()
+                        monitors = List(count) {
+                            val monitorWidth = java.lang.Short.reverseBytes(input.readShort()).toInt() and 0xFFFF
+                            val monitorHeight = java.lang.Short.reverseBytes(input.readShort()).toInt() and 0xFFFF
+                            Monitor(monitorWidth, monitorHeight, primary = input.readUnsignedByte() and 1 != 0)
+                        }
+                    }
                     else -> throw IOException("the PC sent an unknown message $type")
                 }
 
