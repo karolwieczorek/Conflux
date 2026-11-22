@@ -38,7 +38,7 @@ Keys are sent as physical keys, so the keyboard layout set in Windows decides wh
 
 Android handles some keys and shortcuts itself before an app sees them. In the test on a Xiaomi phone with Android 15 these were the Windows key, Windows+Tab and Alt+Tab. All other keys of the keyboard reached the app.
 
-An accessibility service receives key events before the system does, so the app contains one, **Conflux key capture**. With it turned on, those shortcuts go to the PC as well. The service asks for key events only. It does not receive accessibility events and does not read the content of windows, and like the rest of the app it takes keys only while input is captured.
+An accessibility service receives key events before the system does, so the app contains one, **Conflux key capture**. With it turned on, those shortcuts go to the PC as well, which a second test on the same phone confirmed. The service asks for key events only. It does not receive accessibility events and does not read the content of windows, and like the rest of the app it takes keys only while input is captured.
 
 Only the user can turn the service on, in the accessibility settings of the phone. The app shows a button that opens them while the service is off. For an app installed from an APK file, Android may first require allowing restricted settings on the app's page in the system settings.
 

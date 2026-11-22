@@ -51,17 +51,18 @@ This stage does not cover image streaming, a physical keyboard, the Quest or ALV
 
 **Goal:** extend the working input path with a keyboard.
 
-- [ ] Send key presses and releases and the state of the modifiers.
-- [ ] Check typing, key combinations and key repeat while a key is held.
-- [ ] Define the behaviour for keyboard layouts and national characters.
-- [ ] Check the shortcuts intercepted by Android and Windows and describe the limitations.
+- [x] Send key presses and releases and the state of the modifiers.
+- [x] Check typing, key combinations and key repeat while a key is held.
+- [x] Define the behaviour for keyboard layouts and national characters.
+- [x] Check the shortcuts intercepted by Android and describe the limitations.
+- [ ] Check the shortcuts intercepted by Windows, such as Ctrl+Alt+Del and Windows+L, and describe the limitations.
 - [ ] Release keys and modifiers when capture ends or the connection is lost.
 
 **Done when:** it is possible to type and use an agreed set of shortcuts on the PC, and an interrupted session does not leave keys pressed.
 
 Keys travel over the input connection of stage 2 as physical keys, as described in [docs/input-protocol.md](docs/input-protocol.md).
 
-In the first test, on a Xiaomi phone with Android 15, every key of the keyboard reached the app except the Windows key, and Android handled Windows+Tab and Alt+Tab itself. An activity cannot get these, but an accessibility service receives key events before the system does. The app therefore contains one, which the user has to turn on in the accessibility settings.
+In the first test, on a Xiaomi phone with Android 15, every key of the keyboard reached the app except the Windows key, and Android handled Windows+Tab and Alt+Tab itself. An activity cannot get these, but an accessibility service receives key events before the system does. The app therefore contains one, which the user has to turn on in the accessibility settings. With it on, the Windows key, Windows+Tab and Alt+Tab reached the PC and worked there.
 
 ## 4. Quest 3 and ALVR integration
 
