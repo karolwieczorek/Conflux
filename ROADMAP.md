@@ -80,7 +80,7 @@ The image and the input are independent of each other. The app can send input on
 - [x] Decode it in the app and display it fitted to the screen of the phone.
 - [x] Let the image and the input be turned on and off independently.
 - [x] Capture and encode nothing on the PC while no image is requested, so that using the app for input alone costs nothing.
-- [ ] Choose the monitor when the PC has more than one.
+- [x] Choose the monitor when the PC has more than one.
 - [ ] Recover from a lost connection and from a change of the monitor's resolution.
 - [x] Check the legibility of text and measure the bandwidth used.
 - [ ] Measure the delay from a mouse movement to its appearance on the phone.
