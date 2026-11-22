@@ -2,9 +2,10 @@
 name = "conflux-receiver"
 version = "0.1.0"
 edition = "2024"
-description = "Receives log lines from the Conflux Android probe over TCP"
+description = "Receives mouse input and logs from the Conflux Android app over TCP"
 publish = false
 
 [dependencies]
 chrono = { version = "0.4.45", default-features = false, features = ["clock"] }
 eframe = { version = "0.37.0", default-features = false, features = ["default_fonts", "glow"] }
+windows-sys = { version = "0.61", features = ["Win32_UI_Input_KeyboardAndMouse"] }

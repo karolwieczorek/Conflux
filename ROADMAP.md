@@ -33,7 +33,7 @@ To begin with, logs are lines of text sent over TCP, and the PC address is typed
 
 **Goal:** a physical mouse connected to the smartphone controls the desktop of one Windows computer.
 
-- [ ] Choose the transport and a minimal event format based on the experiment.
+- [x] Choose the transport and a minimal event format based on the experiment. They are described in [docs/input-protocol.md](docs/input-protocol.md).
 - [ ] Build the sender on Android and the receiver on Windows.
 - [ ] Send input events over a separate connection from the logs, so that logging does not delay cursor movement.
 - [ ] Reproduce relative movement, the left and right buttons and scrolling.
@@ -104,7 +104,7 @@ For measurements we assume about 30–60 FPS for the desktop stream of the activ
 
 ## Open decisions
 
-- The event transport, the message format and how a connection to the chosen PC is set up.
+- Whether TCP stays the transport for input once round-trip times on Wi-Fi are measured, and how a connection to the chosen PC is set up.
 - Reusing the prototype code in the Quest client and the ALVR integration.
 - How desktops are captured and displayed in the final implementation.
 - The gesture or action that switches the active PC and how the layout of its monitors behaves.

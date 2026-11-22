@@ -1,20 +1,26 @@
 //! What the receiver knows about the phone: the lines it sent, the log file
-//! they go to, and the TCP server that feeds both.
+//! they go to, the state of the input channel, and the TCP server behind them.
 
 use std::collections::VecDeque;
-use std::io::{BufRead, BufReader, Write};
+use std::io::{BufRead, BufReader, Cursor, Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread;
-use std::time::{Instant, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use chrono::{DateTime, Local};
+
+use crate::input::{self, Message};
 
 /// How many events are kept for the window. The log file keeps everything.
 const MAX_EVENTS: usize = 2_000;
 
+/// How long a new connection may take to send the bytes that identify it.
+const FIRST_BYTES_TIMEOUT: Duration = Duration::from_secs(5);
+
 /// A line worth showing: anything from the phone except movement, plus the
-/// receiver's own notes (tag `#`) and lines it could not parse (tag `?`).
+/// receiver's own notes (tag `#`), lines it could not parse (tag `?`) and
+/// button and wheel input (tag `INPUT`).
 pub struct Event {
     pub time: DateTime<Local>,
     pub seq: Option<u64>,
@@ -51,6 +57,14 @@ pub struct Hub {
     pub missing_lines: u64,
     pub write_error: Option<String>,
     pub events: VecDeque<Event>,
+
+    /// The input connection, if the phone has one open.
+    pub input: Option<Connection>,
+    pub last_input_disconnect: Option<Disconnect>,
+    /// Input messages received, not counting pings.
+    pub input_messages: u64,
+    /// Whether input is applied to this PC or only counted.
+    pub apply_input: bool,
 }
 
 impl Hub {
@@ -68,6 +82,10 @@ impl Hub {
             missing_lines: 0,
             write_error: None,
             events: VecDeque::new(),
+            input: None,
+            last_input_disconnect: None,
+            input_messages: 0,
+            apply_input: true,
         }
     }
 
@@ -139,8 +157,43 @@ impl Hub {
         self.changed();
     }
 
+    pub fn input_connected(&mut self, peer: &str) {
+        self.input = Some(Connection {
+            peer: peer.to_string(),
+            since: Instant::now(),
+        });
+        self.note(&format!("input connected from {peer}"));
+    }
+
+    pub fn input_disconnected(&mut self, peer: &str, reason: &str, released_buttons: usize) {
+        // A newer connection may already have taken the place of this one.
+        if self.input.as_ref().is_some_and(|input| input.peer == peer) {
+            self.input = None;
+        }
+        self.last_input_disconnect = Some(Disconnect {
+            peer: peer.to_string(),
+            reason: reason.to_string(),
+            at: Instant::now(),
+        });
+        self.note(&format!(
+            "input disconnected from {peer}: {reason}, released {released_buttons} buttons"
+        ));
+    }
+
+    /// Counts an input message and returns whether it should be applied.
+    pub fn input_message(&mut self, message: &Message) -> bool {
+        if !matches!(message, Message::Ping(_)) {
+            self.input_messages += 1;
+            if let Some(text) = message.describe() {
+                self.push_event(None, "INPUT", &text);
+            }
+            self.changed();
+        }
+        self.apply_input
+    }
+
     /// Records a note from the receiver itself.
-    fn note(&mut self, text: &str) {
+    pub fn note(&mut self, text: &str) {
         self.write(format!("#\t{text}").as_bytes());
         self.push_event(None, "#", text);
         self.changed();
@@ -259,14 +312,33 @@ pub fn serve(listener: TcpListener, hub: Arc<Mutex<Hub>>) {
     });
 }
 
-fn handle_client(stream: TcpStream, hub: &Mutex<Hub>) {
+fn handle_client(mut stream: TcpStream, hub: &Mutex<Hub>) {
     let peer = stream
         .peer_addr()
         .map(|address| address.to_string())
         .unwrap_or_else(|_| "?".to_string());
-    lock(hub).connected(&peer);
 
-    let mut reader = BufReader::new(stream);
+    // Logs and input arrive on the same port. An input connection starts with
+    // a magic number, and a log connection with a line of text.
+    let mut first = [0u8; input::MAGIC.len()];
+    let _ = stream.set_read_timeout(Some(FIRST_BYTES_TIMEOUT));
+    if let Err(error) = stream.read_exact(&mut first) {
+        lock(hub).note(&format!("{peer} connected but sent nothing: {error}"));
+        return;
+    }
+    let _ = stream.set_read_timeout(None);
+
+    if first == input::MAGIC {
+        input::run(stream, &peer, hub);
+    } else {
+        receive_logs(Cursor::new(first).chain(stream), &peer, hub);
+    }
+}
+
+fn receive_logs(source: impl Read, peer: &str, hub: &Mutex<Hub>) {
+    lock(hub).connected(peer);
+
+    let mut reader = BufReader::new(source);
     let mut line = Vec::new();
     let reason = loop {
         line.clear();
@@ -283,7 +355,7 @@ fn handle_client(stream: TcpStream, hub: &Mutex<Hub>) {
         }
         lock(hub).accept(&line);
     };
-    lock(hub).disconnected(&peer, &reason);
+    lock(hub).disconnected(peer, &reason);
 }
 
 #[cfg(test)]

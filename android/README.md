@@ -1,6 +1,6 @@
 # Conflux Mouse Probe
 
-The test app for stage 1 of [ROADMAP.md](../ROADMAP.md). It shows the physical mouse events that an Android app receives, with and without pointer capture, and sends them to the PC as logs.
+The Android app of [ROADMAP.md](../ROADMAP.md). It captures a physical mouse connected to the phone and sends its input to the [receiver](../receiver/README.md) on the PC, which is stage 2. It also shows the mouse events it receives, with and without pointer capture, and sends them to the PC as logs, which was stage 1.
 
 ## Building
 
@@ -16,13 +16,19 @@ Tool versions: Android Gradle Plugin 9.5.2 with built-in Kotlin support, Gradle 
 
 ## Usage
 
-- **Capture mouse** turns pointer capture on. The button is operated by touch, and the mouse is released the same way.
+- **Capture mouse** turns pointer capture on. From then on the mouse controls the PC instead of the phone. The button is operated by touch, and the mouse is released the same way.
 - **Clear** resets the counters and the event list on the screen.
-- **Connect** starts sending logs to the address entered as `host` or `host:port`. The default port is 47800. The address is remembered, and the connection resumes when the app is started again.
+- **Connect** opens the input and the log connection to the address entered as `host` or `host:port`. The default port is 47800. The address is remembered, and the connections resume when the app is started again.
 
-The top panel shows the capture state, the connected mice, the sum of relative movement, the number of events and samples, the pressed buttons, the sum of scrolling and the state of the connection to the PC. The list below holds the last 200 events, newest first. Movement does not go to the list, only to the counters and the logs.
+The top panel shows the capture state, the connected mice, the sum of relative movement, the number of events and samples, the pressed buttons, the sum of scrolling and the state of both connections to the PC. For the input connection it also shows the round trip of the last ping. The list below holds the last 200 events, newest first. Movement does not go to the list, only to the counters and the logs.
 
 The back gesture and button are ignored, because the right button of an uncaptured mouse reaches the app as "back". Close the app with the home button.
+
+## Input
+
+Input is sent only while the mouse is captured. Movement, button changes and wheel steps go to the PC over their own connection, in the format described in [docs/input-protocol.md](../docs/input-protocol.md).
+
+Input produced while there is no connection is dropped, so nothing is replayed after a reconnect. When capture ends or a mouse is removed, the app tells the PC to release all buttons.
 
 ## Logs
 
@@ -43,7 +49,8 @@ seq    wall clock [ms]    time since boot [µs]    tag    message
 | `BACK` | The "back" action was invoked |
 | `FOCUS` | Window focus change |
 | `LIFECYCLE` | Activity state change |
-| `NET` | Connection to and disconnection from the receiver |
+| `NET` | Connection to and disconnection from the receiver, for logs |
+| `INPUT` | Connection and disconnection of the input channel, and the round trip of its pings, summarised every ten pings |
 | `CRASH` | Uncaught exception, line by line |
 
 Mouse events have the fields `act` (action), `src` (source), `dev` (device id), `t` (event time in ms, from Android 14 also `tn` in ns), `x`, `y`, `relx`, `rely`, `btn` (button state) and optionally `ab` (the button the action refers to), `vscroll`, `hscroll` and `hist`. The `hist` field holds the earlier samples of the same batch as `time:x:y`.

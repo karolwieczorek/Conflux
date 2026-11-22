@@ -6,7 +6,7 @@ use std::time::{Duration, Instant};
 use eframe::egui::{self, Color32, RichText};
 
 use crate::Receiver;
-use crate::hub::{self, Hub};
+use crate::hub::{self, Connection, Disconnect, Hub};
 
 /// How often the window refreshes on its own, for the timers and the rate.
 const REFRESH: Duration = Duration::from_millis(500);
@@ -16,10 +16,11 @@ const AMBER: Color32 = Color32::from_rgb(230, 170, 50);
 const RED: Color32 = Color32::from_rgb(225, 90, 90);
 const BLUE: Color32 = Color32::from_rgb(90, 160, 230);
 const PURPLE: Color32 = Color32::from_rgb(170, 130, 220);
+const TEAL: Color32 = Color32::from_rgb(70, 190, 190);
 
 const CONNECT_HINT: &str = "Enter this address in the app and tap Connect. The phone must be \
 on the same network as this PC. If the app stays on \"connecting\", allow Conflux Receiver \
-through Windows Firewall for private networks.";
+through the firewall of this PC for private networks.";
 
 pub fn run(startup: Result<Receiver, String>) -> eframe::Result {
     let options = eframe::NativeOptions {
@@ -57,10 +58,10 @@ impl eframe::App for App {
             Err(message) => show_startup_error(ui, message),
             Ok(receiver) => {
                 // Held for the whole frame, which is short next to the network.
-                let hub = hub::lock(&receiver.hub);
+                let mut hub = hub::lock(&receiver.hub);
                 let movement_rate = rate.update(hub.movement_lines);
                 egui::Panel::top("status")
-                    .show(ui, |ui| show_status(ui, receiver, &hub, movement_rate));
+                    .show(ui, |ui| show_status(ui, receiver, &mut hub, movement_rate));
                 egui::CentralPanel::default().show(ui, |ui| show_events(ui, &hub));
                 ui.ctx().request_repaint_after(REFRESH);
             }
@@ -108,12 +109,13 @@ fn show_startup_error(ui: &mut egui::Ui, message: &str) {
     });
 }
 
-fn show_status(ui: &mut egui::Ui, receiver: &Receiver, hub: &Hub, movement_rate: f32) {
+fn show_status(ui: &mut egui::Ui, receiver: &Receiver, hub: &mut Hub, movement_rate: f32) {
     let connected = !hub.connections.is_empty();
-    let (color, title) = match (connected, &hub.last_disconnect) {
+    let was_connected = hub.last_disconnect.is_some() || hub.last_input_disconnect.is_some();
+    let (color, title) = match (connected || hub.input.is_some(), was_connected) {
         (true, _) => (GREEN, "Phone connected"),
-        (false, Some(_)) => (RED, "Phone disconnected"),
-        (false, None) => (AMBER, "Waiting for the phone"),
+        (false, true) => (RED, "Phone disconnected"),
+        (false, false) => (AMBER, "Waiting for the phone"),
     };
 
     ui.add_space(10.0);
@@ -135,8 +137,18 @@ fn show_status(ui: &mut egui::Ui, receiver: &Receiver, hub: &Hub, movement_rate:
             ui.ctx().copy_text(address);
         }
     });
-    row(ui, "Connection", |ui| {
-        ui.add(egui::Label::new(connection_text(hub)).truncate());
+    row(ui, "Mouse input", |ui| {
+        ui.checkbox(&mut hub.apply_input, "Control this PC");
+        let text = connection_text(hub.input.as_ref(), 0, hub.last_input_disconnect.as_ref());
+        ui.add(egui::Label::new(text).truncate());
+    });
+    row(ui, "Logs", |ui| {
+        let text = connection_text(
+            hub.connections.first(),
+            hub.connections.len().saturating_sub(1),
+            hub.last_disconnect.as_ref(),
+        );
+        ui.add(egui::Label::new(text).truncate());
     });
     row(ui, "Phone", |ui| {
         ui.add(egui::Label::new(hub.phone.as_deref().unwrap_or("–")).truncate());
@@ -161,7 +173,7 @@ fn show_status(ui: &mut egui::Ui, receiver: &Receiver, hub: &Hub, movement_rate:
         ui.add(egui::Label::new(RichText::new(path).monospace()).truncate());
     });
 
-    if !connected && hub.last_disconnect.is_none() {
+    if title == "Waiting for the phone" {
         ui.add_space(8.0);
         ui.label(RichText::new(CONNECT_HINT).weak());
     }
@@ -174,6 +186,7 @@ fn show_status(ui: &mut egui::Ui, receiver: &Receiver, hub: &Hub, movement_rate:
     ui.separator();
     ui.add_space(6.0);
     ui.horizontal(|ui| {
+        stat(ui, "Input messages", hub.input_messages.to_string(), None);
         stat(ui, "Lines received", hub.lines.to_string(), None);
         stat(ui, "Movement events", hub.movement_lines.to_string(), None);
         stat(ui, "Movement rate", format!("{movement_rate:.0}/s"), None);
@@ -191,7 +204,7 @@ fn show_status(ui: &mut egui::Ui, receiver: &Receiver, hub: &Hub, movement_rate:
 fn show_events(ui: &mut egui::Ui, hub: &Hub) {
     ui.horizontal(|ui| {
         ui.label(RichText::new("Events").strong());
-        ui.label(RichText::new("everything except movement, newest at the bottom").weak());
+        ui.label(RichText::new("logs and input except movement, newest at the bottom").weak());
     });
     ui.add_space(4.0);
 
@@ -254,18 +267,23 @@ fn stat(ui: &mut egui::Ui, name: &str, value: String, color: Option<Color32>) {
     ui.add_space(28.0);
 }
 
-fn connection_text(hub: &Hub) -> String {
-    if let Some(connection) = hub.connections.first() {
+/// Describes one of the two channels: the current connection, or how the last one ended.
+fn connection_text(
+    current: Option<&Connection>,
+    others: usize,
+    last: Option<&Disconnect>,
+) -> String {
+    if let Some(connection) = current {
         let mut text = format!(
             "from {}, for {}",
             connection.peer,
             clock(connection.since.elapsed())
         );
-        if hub.connections.len() > 1 {
-            text.push_str(&format!(" (+{} more)", hub.connections.len() - 1));
+        if others > 0 {
+            text.push_str(&format!(" (+{others} more)"));
         }
         text
-    } else if let Some(last) = &hub.last_disconnect {
+    } else if let Some(last) = last {
         format!(
             "lost {} ago from {}: {}",
             clock(last.at.elapsed()),
@@ -294,6 +312,7 @@ fn clock(duration: Duration) -> String {
 
 fn tag_color(tag: &str, weak: Color32) -> Color32 {
     match tag {
+        "INPUT" => TEAL,
         "CAP" | "UNCAP" => BLUE,
         "CAPTURE" | "SESSION" => GREEN,
         "DEVICE" => AMBER,

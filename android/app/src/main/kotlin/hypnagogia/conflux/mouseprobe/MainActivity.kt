@@ -151,7 +151,11 @@ class MainActivity : Activity(), InputManager.InputDeviceListener {
             "state=${if (hasCapture) "on" else "off"} heldButtons=0x${hex(buttonState)} " +
                 "windowFocus=${hasWindowFocus()}",
         )
-        if (!hasCapture) buttonState = 0
+        if (!hasCapture) {
+            buttonState = 0
+            // The app will not see the release of a button that is still down.
+            InputLink.releaseAll()
+        }
         captureButton.text = if (hasCapture) "Release mouse" else "Capture mouse"
         // A focused text field would take the captured events away from captureView.
         addressField.isEnabled = !hasCapture
@@ -176,9 +180,21 @@ class MainActivity : Activity(), InputManager.InputDeviceListener {
             moveEvents++
             moveSamples += e.historySize + 1
             rateCount++
+            InputLink.move(dx.roundToInt(), dy.roundToInt())
         } else if (action == MotionEvent.ACTION_SCROLL) {
-            scrollVertical += e.getAxisValue(MotionEvent.AXIS_VSCROLL)
-            scrollHorizontal += e.getAxisValue(MotionEvent.AXIS_HSCROLL)
+            val vertical = e.getAxisValue(MotionEvent.AXIS_VSCROLL)
+            val horizontal = e.getAxisValue(MotionEvent.AXIS_HSCROLL)
+            scrollVertical += vertical
+            scrollHorizontal += horizontal
+            InputLink.scroll(
+                (vertical * InputProtocol.WHEEL_STEP).roundToInt(),
+                (horizontal * InputProtocol.WHEEL_STEP).roundToInt(),
+            )
+        } else if (action == MotionEvent.ACTION_BUTTON_PRESS || action == MotionEvent.ACTION_BUTTON_RELEASE) {
+            // ACTION_DOWN and ACTION_UP are not sent for every button change, these are.
+            wireButton(e.actionButton)?.let {
+                InputLink.button(it, pressed = action == MotionEvent.ACTION_BUTTON_PRESS)
+            }
         }
         event("CAP", describe(e), show = !isMove)
         return true
@@ -224,6 +240,8 @@ class MainActivity : Activity(), InputManager.InputDeviceListener {
 
     override fun onInputDeviceRemoved(deviceId: Int) {
         val description = knownDevices.remove(deviceId) ?: "id=$deviceId"
+        // A mouse that is gone cannot report the release of its buttons.
+        InputLink.releaseAll()
         event("DEVICE", "removed $description captured=${captureView.hasPointerCapture()}")
     }
 
@@ -258,6 +276,7 @@ class MainActivity : Activity(), InputManager.InputDeviceListener {
         val prefs = getSharedPreferences(ProbeApp.PREFS, MODE_PRIVATE)
         if (RemoteLog.endpoint != null) {
             RemoteLog.disconnect()
+            InputLink.disconnect()
             prefs.edit().putBoolean(ProbeApp.KEY_LOG_ENABLED, false).apply()
             return
         }
@@ -272,6 +291,26 @@ class MainActivity : Activity(), InputManager.InputDeviceListener {
             .apply()
         hideKeyboard()
         RemoteLog.connect(target)
+        InputLink.connect(target)
+    }
+
+    private fun inputStatus(): String = when (InputLink.state) {
+        InputLink.State.OFF -> "off"
+        InputLink.State.CONNECTING -> "connecting" + (InputLink.lastError?.let { " ($it)" } ?: "")
+        InputLink.State.CONNECTED -> {
+            val roundTrip = InputLink.roundTripMs
+            if (roundTrip < 0) "connected" else String.format(Locale.ROOT, "connected, round trip %.1f ms", roundTrip)
+        }
+    }
+
+    /** The button number of the input protocol, or null for a button it does not carry. */
+    private fun wireButton(actionButton: Int): Int? = when (actionButton) {
+        MotionEvent.BUTTON_PRIMARY -> InputProtocol.BUTTON_LEFT
+        MotionEvent.BUTTON_SECONDARY -> InputProtocol.BUTTON_RIGHT
+        MotionEvent.BUTTON_TERTIARY -> InputProtocol.BUTTON_MIDDLE
+        MotionEvent.BUTTON_BACK -> InputProtocol.BUTTON_BACK
+        MotionEvent.BUTTON_FORWARD -> InputProtocol.BUTTON_FORWARD
+        else -> null
     }
 
     private fun logStatus(): String {
@@ -362,6 +401,7 @@ class MainActivity : Activity(), InputManager.InputDeviceListener {
             append(String.format(Locale.ROOT, "Move events: %d (%d samples), %.0f/s\n", moveEvents, moveSamples, ratePerSecond))
             append("Buttons: ").append(buttonNames(buttonState)).append('\n')
             append(String.format(Locale.ROOT, "Scroll: Σvertical=%.1f Σhorizontal=%.1f\n", scrollVertical, scrollHorizontal))
+            append("Input to PC: ").append(inputStatus()).append('\n')
             append("Logs: ").append(logStatus())
         }
         connectButton.text = if (RemoteLog.endpoint != null) "Disconnect" else "Connect"

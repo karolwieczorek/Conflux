@@ -8,6 +8,7 @@ class ProbeApp : Application() {
     override fun onCreate() {
         super.onCreate()
         RemoteLog.init(this)
+        InputLink.start()
 
         val previousHandler = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, error ->
@@ -24,7 +25,10 @@ class ProbeApp : Application() {
 
         val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
         if (prefs.getBoolean(KEY_LOG_ENABLED, false)) {
-            RemoteLog.parseEndpoint(prefs.getString(KEY_LOG_TARGET, "").orEmpty())?.let(RemoteLog::connect)
+            RemoteLog.parseEndpoint(prefs.getString(KEY_LOG_TARGET, "").orEmpty())?.let {
+                RemoteLog.connect(it)
+                InputLink.connect(it)
+            }
         }
     }
 
