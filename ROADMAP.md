@@ -14,7 +14,7 @@ The goal of the project is described in [README.md](README.md).
 - [ ] Check scrolling.
 - [ ] Allow capture to be turned on and off without a physical keyboard, for example by touch.
 - [ ] Check loss of focus and disconnecting the mouse, and identify the events intercepted by the system.
-- [ ] Send logs from the phone over the network to a simple receiver on the PC that prints them to the console and writes them to a file.
+- [ ] Send logs from the phone over the network to a simple receiver on the PC that shows them in a window and writes them to a file.
 - [ ] Timestamp events on the phone, so that the intervals between them can be read from the logs.
 - [ ] Buffer logs in a file on the phone and send them after reconnecting, together with the record of an uncaught exception.
 - [ ] Write down the results, the limitations and the set of devices used.

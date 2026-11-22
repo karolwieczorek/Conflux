@@ -1,0 +1,316 @@
+//! The receiver's window: connection details on top, received events below.
+
+use std::process::Command;
+use std::time::{Duration, Instant};
+
+use eframe::egui::{self, Color32, RichText};
+
+use crate::Receiver;
+use crate::hub::{self, Hub};
+
+/// How often the window refreshes on its own, for the timers and the rate.
+const REFRESH: Duration = Duration::from_millis(500);
+
+const GREEN: Color32 = Color32::from_rgb(70, 190, 110);
+const AMBER: Color32 = Color32::from_rgb(230, 170, 50);
+const RED: Color32 = Color32::from_rgb(225, 90, 90);
+const BLUE: Color32 = Color32::from_rgb(90, 160, 230);
+const PURPLE: Color32 = Color32::from_rgb(170, 130, 220);
+
+const CONNECT_HINT: &str = "Enter this address in the app and tap Connect. The phone must be \
+on the same network as this PC. If the app stays on \"connecting\", allow Conflux Receiver \
+through Windows Firewall for private networks.";
+
+pub fn run(startup: Result<Receiver, String>) -> eframe::Result {
+    let options = eframe::NativeOptions {
+        viewport: egui::ViewportBuilder::default()
+            .with_title("Conflux Receiver")
+            .with_inner_size([920.0, 640.0])
+            .with_min_inner_size([560.0, 380.0]),
+        ..Default::default()
+    };
+    eframe::run_native(
+        "conflux-receiver",
+        options,
+        Box::new(move |creation| {
+            if let Ok(receiver) = &startup {
+                let context = creation.egui_ctx.clone();
+                hub::lock(&receiver.hub).set_on_change(move || context.request_repaint());
+            }
+            Ok(Box::new(App {
+                startup,
+                rate: RateMeter::new(),
+            }))
+        }),
+    )
+}
+
+struct App {
+    startup: Result<Receiver, String>,
+    rate: RateMeter,
+}
+
+impl eframe::App for App {
+    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        let Self { startup, rate } = self;
+        match startup {
+            Err(message) => show_startup_error(ui, message),
+            Ok(receiver) => {
+                // Held for the whole frame, which is short next to the network.
+                let hub = hub::lock(&receiver.hub);
+                let movement_rate = rate.update(hub.movement_lines);
+                egui::Panel::top("status")
+                    .show(ui, |ui| show_status(ui, receiver, &hub, movement_rate));
+                egui::CentralPanel::default().show(ui, |ui| show_events(ui, &hub));
+                ui.ctx().request_repaint_after(REFRESH);
+            }
+        }
+    }
+}
+
+/// Movement events per second, measured over the refresh interval.
+struct RateMeter {
+    sampled_at: Instant,
+    count: u64,
+    per_second: f32,
+}
+
+impl RateMeter {
+    fn new() -> Self {
+        RateMeter {
+            sampled_at: Instant::now(),
+            count: 0,
+            per_second: 0.0,
+        }
+    }
+
+    fn update(&mut self, count: u64) -> f32 {
+        let elapsed = self.sampled_at.elapsed();
+        if elapsed >= REFRESH {
+            self.per_second = count.saturating_sub(self.count) as f32 / elapsed.as_secs_f32();
+            self.count = count;
+            self.sampled_at = Instant::now();
+        }
+        self.per_second
+    }
+}
+
+fn show_startup_error(ui: &mut egui::Ui, message: &str) {
+    egui::CentralPanel::default().show(ui, |ui| {
+        ui.add_space(12.0);
+        ui.label(
+            RichText::new("Conflux Receiver did not start")
+                .size(20.0)
+                .strong(),
+        );
+        ui.add_space(8.0);
+        ui.label(RichText::new(message).monospace());
+    });
+}
+
+fn show_status(ui: &mut egui::Ui, receiver: &Receiver, hub: &Hub, movement_rate: f32) {
+    let connected = !hub.connections.is_empty();
+    let (color, title) = match (connected, &hub.last_disconnect) {
+        (true, _) => (GREEN, "Phone connected"),
+        (false, Some(_)) => (RED, "Phone disconnected"),
+        (false, None) => (AMBER, "Waiting for the phone"),
+    };
+
+    ui.add_space(10.0);
+    ui.horizontal(|ui| {
+        let (dot, _) = ui.allocate_exact_size(egui::vec2(16.0, 16.0), egui::Sense::hover());
+        ui.painter().circle_filled(dot.center(), 6.0, color);
+        ui.label(RichText::new(title).size(20.0).strong());
+    });
+    ui.add_space(8.0);
+
+    ui.spacing_mut().item_spacing.y = 7.0;
+    row(ui, "Address for the phone", |ui| {
+        let address = match receiver.address {
+            Some(ip) => format!("{ip}:{}", receiver.port),
+            None => format!("<IP of this PC>:{}", receiver.port),
+        };
+        ui.label(RichText::new(&address).monospace().size(18.0).strong());
+        if receiver.address.is_some() && ui.small_button("Copy").clicked() {
+            ui.ctx().copy_text(address);
+        }
+    });
+    row(ui, "Connection", |ui| {
+        ui.add(egui::Label::new(connection_text(hub)).truncate());
+    });
+    row(ui, "Phone", |ui| {
+        ui.add(egui::Label::new(hub.phone.as_deref().unwrap_or("–")).truncate());
+    });
+    row(ui, "Mouse capture", |ui| {
+        match (connected, hub.capture) {
+            (true, Some(true)) => ui.label(RichText::new("on").color(GREEN).strong()),
+            (true, Some(false)) => ui.label("off"),
+            _ => ui.label("–"),
+        };
+    });
+    row(ui, "Log file", |ui| {
+        // The button comes first so that a long path cannot push it out of view.
+        if ui.small_button("Show in folder").clicked() {
+            // Explorer selects the file when given "/select," and the path.
+            let _ = Command::new("explorer")
+                .arg("/select,")
+                .arg(&receiver.log_path)
+                .spawn();
+        }
+        let path = receiver.log_path.display().to_string();
+        ui.add(egui::Label::new(RichText::new(path).monospace()).truncate());
+    });
+
+    if !connected && hub.last_disconnect.is_none() {
+        ui.add_space(8.0);
+        ui.label(RichText::new(CONNECT_HINT).weak());
+    }
+    if let Some(error) = &hub.write_error {
+        ui.add_space(8.0);
+        ui.colored_label(RED, format!("Writing to the log file failed: {error}"));
+    }
+
+    ui.add_space(10.0);
+    ui.separator();
+    ui.add_space(6.0);
+    ui.horizontal(|ui| {
+        stat(ui, "Lines received", hub.lines.to_string(), None);
+        stat(ui, "Movement events", hub.movement_lines.to_string(), None);
+        stat(ui, "Movement rate", format!("{movement_rate:.0}/s"), None);
+        let missing_color = (hub.missing_lines > 0).then_some(RED);
+        stat(
+            ui,
+            "Missing lines",
+            hub.missing_lines.to_string(),
+            missing_color,
+        );
+    });
+    ui.add_space(8.0);
+}
+
+fn show_events(ui: &mut egui::Ui, hub: &Hub) {
+    ui.horizontal(|ui| {
+        ui.label(RichText::new("Events").strong());
+        ui.label(RichText::new("everything except movement, newest at the bottom").weak());
+    });
+    ui.add_space(4.0);
+
+    if hub.events.is_empty() {
+        ui.label(RichText::new("Nothing received yet.").weak());
+        return;
+    }
+
+    ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
+    let weak = ui.visuals().weak_text_color();
+    let row_height = ui.text_style_height(&egui::TextStyle::Monospace);
+    egui::ScrollArea::both()
+        .auto_shrink(false)
+        .stick_to_bottom(true)
+        .show_rows(ui, row_height, hub.events.len(), |ui, rows| {
+            for event in hub.events.range(rows) {
+                ui.horizontal(|ui| {
+                    ui.spacing_mut().item_spacing.x = 10.0;
+                    let time = event.time.format("%H:%M:%S%.3f").to_string();
+                    let seq = event.seq.map(|seq| seq.to_string()).unwrap_or_default();
+                    ui.label(
+                        RichText::new(format!("{time} {seq:>7}"))
+                            .monospace()
+                            .color(weak),
+                    );
+                    ui.label(
+                        RichText::new(format!("{:<9}", event.tag))
+                            .monospace()
+                            .color(tag_color(&event.tag, weak)),
+                    );
+                    ui.label(RichText::new(&event.message).monospace());
+                });
+            }
+        });
+}
+
+fn caption(text: &str) -> RichText {
+    RichText::new(text).weak()
+}
+
+/// A captioned line of the connection details, with the values aligned.
+fn row(ui: &mut egui::Ui, name: &str, add_value: impl FnOnce(&mut egui::Ui)) {
+    const CAPTION_WIDTH: f32 = 150.0;
+    ui.horizontal(|ui| {
+        let width = ui.label(caption(name)).rect.width();
+        ui.add_space((CAPTION_WIDTH - width - ui.spacing().item_spacing.x).max(0.0));
+        add_value(ui);
+    });
+}
+
+fn stat(ui: &mut egui::Ui, name: &str, value: String, color: Option<Color32>) {
+    ui.vertical(|ui| {
+        ui.label(caption(name));
+        let mut text = RichText::new(value).monospace().size(18.0);
+        if let Some(color) = color {
+            text = text.color(color);
+        }
+        ui.label(text);
+    });
+    ui.add_space(28.0);
+}
+
+fn connection_text(hub: &Hub) -> String {
+    if let Some(connection) = hub.connections.first() {
+        let mut text = format!(
+            "from {}, for {}",
+            connection.peer,
+            clock(connection.since.elapsed())
+        );
+        if hub.connections.len() > 1 {
+            text.push_str(&format!(" (+{} more)", hub.connections.len() - 1));
+        }
+        text
+    } else if let Some(last) = &hub.last_disconnect {
+        format!(
+            "lost {} ago from {}: {}",
+            clock(last.at.elapsed()),
+            last.peer,
+            last.reason
+        )
+    } else {
+        "none yet".to_string()
+    }
+}
+
+/// A duration as `mm:ss`, or `h:mm:ss` from one hour up.
+fn clock(duration: Duration) -> String {
+    let seconds = duration.as_secs();
+    if seconds >= 3600 {
+        format!(
+            "{}:{:02}:{:02}",
+            seconds / 3600,
+            seconds % 3600 / 60,
+            seconds % 60
+        )
+    } else {
+        format!("{:02}:{:02}", seconds / 60, seconds % 60)
+    }
+}
+
+fn tag_color(tag: &str, weak: Color32) -> Color32 {
+    match tag {
+        "CAP" | "UNCAP" => BLUE,
+        "CAPTURE" | "SESSION" => GREEN,
+        "DEVICE" => AMBER,
+        "KEY" | "BACK" => PURPLE,
+        "CRASH" | "?" => RED,
+        _ => weak,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn formats_durations() {
+        assert_eq!(clock(Duration::from_secs(5)), "00:05");
+        assert_eq!(clock(Duration::from_secs(83)), "01:23");
+        assert_eq!(clock(Duration::from_secs(3_725)), "1:02:05");
+    }
+}

@@ -6,3 +6,5 @@ description = "Receives log lines from the Conflux Android probe over TCP"
 publish = false
 
 [dependencies]
+chrono = { version = "0.4.45", default-features = false, features = ["clock"] }
+eframe = { version = "0.37.0", default-features = false, features = ["default_fonts", "glow"] }

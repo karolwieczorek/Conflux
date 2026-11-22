@@ -1,0 +1,412 @@
+//! What the receiver knows about the phone: the lines it sent, the log file
+//! they go to, and the TCP server that feeds both.
+
+use std::collections::VecDeque;
+use std::io::{BufRead, BufReader, Write};
+use std::net::{TcpListener, TcpStream};
+use std::sync::{Arc, Mutex, MutexGuard};
+use std::thread;
+use std::time::{Instant, SystemTime, UNIX_EPOCH};
+
+use chrono::{DateTime, Local};
+
+/// How many events are kept for the window. The log file keeps everything.
+const MAX_EVENTS: usize = 2_000;
+
+/// A line worth showing: anything from the phone except movement, plus the
+/// receiver's own notes (tag `#`) and lines it could not parse (tag `?`).
+pub struct Event {
+    pub time: DateTime<Local>,
+    pub seq: Option<u64>,
+    pub tag: String,
+    pub message: String,
+}
+
+pub struct Connection {
+    pub peer: String,
+    pub since: Instant,
+}
+
+pub struct Disconnect {
+    pub peer: String,
+    pub reason: String,
+    pub at: Instant,
+}
+
+pub struct Hub {
+    writer: Box<dyn Write + Send>,
+    /// Last sequence number seen. Kept across connections, so lines lost when
+    /// a connection drops show up as a gap after the reconnect.
+    last_seq: Option<u64>,
+    on_change: Option<Box<dyn Fn() + Send>>,
+
+    pub connections: Vec<Connection>,
+    pub last_disconnect: Option<Disconnect>,
+    /// Phone model and Android version from the last `SESSION` line.
+    pub phone: Option<String>,
+    /// Pointer capture state reported by the app.
+    pub capture: Option<bool>,
+    pub lines: u64,
+    pub movement_lines: u64,
+    pub missing_lines: u64,
+    pub write_error: Option<String>,
+    pub events: VecDeque<Event>,
+}
+
+impl Hub {
+    pub fn new(writer: Box<dyn Write + Send>) -> Self {
+        Hub {
+            writer,
+            last_seq: None,
+            on_change: None,
+            connections: Vec::new(),
+            last_disconnect: None,
+            phone: None,
+            capture: None,
+            lines: 0,
+            movement_lines: 0,
+            missing_lines: 0,
+            write_error: None,
+            events: VecDeque::new(),
+        }
+    }
+
+    /// Registers a callback that runs after every change, for repainting.
+    pub fn set_on_change(&mut self, callback: impl Fn() + Send + 'static) {
+        self.on_change = Some(Box::new(callback));
+    }
+
+    pub fn connected(&mut self, peer: &str) {
+        self.connections.push(Connection {
+            peer: peer.to_string(),
+            since: Instant::now(),
+        });
+        self.note(&format!("connected from {peer}"));
+    }
+
+    pub fn disconnected(&mut self, peer: &str, reason: &str) {
+        if let Some(index) = self.connections.iter().position(|c| c.peer == peer) {
+            self.connections.remove(index);
+        }
+        self.last_disconnect = Some(Disconnect {
+            peer: peer.to_string(),
+            reason: reason.to_string(),
+            at: Instant::now(),
+        });
+        self.note(&format!("disconnected from {peer}: {reason}"));
+    }
+
+    /// Takes one line as received from the phone, without the line ending.
+    pub fn accept(&mut self, raw: &[u8]) {
+        self.lines += 1;
+        let text = String::from_utf8_lossy(raw);
+        let Some(line) = Line::parse(&text) else {
+            self.write(raw);
+            self.push_event(None, "?", &text);
+            self.changed();
+            return;
+        };
+
+        // A lower number means the app was restarted, which is not a gap.
+        if let Some(last) = self.last_seq
+            && line.seq > last + 1
+        {
+            let missing = line.seq - last - 1;
+            self.missing_lines += missing;
+            self.note(&format!(
+                "sequence gap: {missing} lines missing after seq {last}"
+            ));
+        }
+        self.last_seq = Some(line.seq);
+        self.write(raw);
+
+        match line.tag {
+            "SESSION" => {
+                self.phone = Some(describe_phone(line.message));
+                self.capture = Some(false);
+            }
+            "CAPTURE" if line.message.starts_with("state=on") => self.capture = Some(true),
+            "CAPTURE" if line.message.starts_with("state=off") => self.capture = Some(false),
+            _ => {}
+        }
+
+        // Movement arrives hundreds of times a second, so it is only counted.
+        if line.is_movement() {
+            self.movement_lines += 1;
+        } else {
+            self.push_event(Some(line.seq), line.tag, line.message);
+        }
+        self.changed();
+    }
+
+    /// Records a note from the receiver itself.
+    fn note(&mut self, text: &str) {
+        self.write(format!("#\t{text}").as_bytes());
+        self.push_event(None, "#", text);
+        self.changed();
+    }
+
+    /// Appends one record to the log, prefixed with the PC receive time.
+    /// Unbuffered, so nothing is lost when the receiver is closed.
+    fn write(&mut self, body: &[u8]) {
+        let mut record = Vec::with_capacity(body.len() + 16);
+        record.extend_from_slice(now_ms().to_string().as_bytes());
+        record.push(b'\t');
+        record.extend_from_slice(body);
+        record.push(b'\n');
+        if let Err(error) = self.writer.write_all(&record) {
+            self.write_error = Some(error.to_string());
+        }
+    }
+
+    fn push_event(&mut self, seq: Option<u64>, tag: &str, message: &str) {
+        if self.events.len() == MAX_EVENTS {
+            self.events.pop_front();
+        }
+        self.events.push_back(Event {
+            time: Local::now(),
+            seq,
+            tag: tag.to_string(),
+            message: message.to_string(),
+        });
+    }
+
+    fn changed(&self) {
+        if let Some(callback) = &self.on_change {
+            callback();
+        }
+    }
+}
+
+/// One line of the probe's format: seq, wall clock, uptime, tag, message.
+struct Line<'a> {
+    seq: u64,
+    tag: &'a str,
+    message: &'a str,
+}
+
+impl<'a> Line<'a> {
+    fn parse(text: &'a str) -> Option<Self> {
+        let mut fields = text.splitn(5, '\t');
+        let seq = fields.next()?.parse().ok()?;
+        let _wall_clock_ms = fields.next()?;
+        let _uptime_us = fields.next()?;
+        let tag = fields.next()?;
+        let message = fields.next()?;
+        Some(Line { seq, tag, message })
+    }
+
+    fn is_movement(&self) -> bool {
+        matches!(self.tag, "CAP" | "UNCAP")
+            && (self.message.starts_with("act=ACTION_MOVE ")
+                || self.message.starts_with("act=ACTION_HOVER_MOVE "))
+    }
+}
+
+fn describe_phone(session: &str) -> String {
+    let get = |key| field(session, key).unwrap_or("?");
+    format!(
+        "{} {}, Android {} (SDK {}), app {}",
+        get("manufacturer"),
+        get("model"),
+        get("android"),
+        get("sdk"),
+        get("app")
+    )
+}
+
+/// The value of `key=value` or `key="quoted value"` in a probe message.
+fn field<'a>(message: &'a str, key: &str) -> Option<&'a str> {
+    let mut rest = message;
+    loop {
+        let start = rest.find(key)?;
+        let at_word_start = start == 0 || rest.as_bytes()[start - 1] == b' ';
+        let after_key = &rest[start + key.len()..];
+        if at_word_start && let Some(value) = after_key.strip_prefix('=') {
+            return Some(match value.strip_prefix('"') {
+                Some(quoted) => quoted.split('"').next().unwrap_or(quoted),
+                None => value.split(' ').next().unwrap_or(value),
+            });
+        }
+        rest = after_key;
+    }
+}
+
+fn now_ms() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|elapsed| elapsed.as_millis() as u64)
+        .unwrap_or(0)
+}
+
+/// A panic in one connection thread must not stop the others or the window.
+pub fn lock(hub: &Mutex<Hub>) -> MutexGuard<'_, Hub> {
+    hub.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
+/// Accepts connections on a background thread, one more thread per phone.
+pub fn serve(listener: TcpListener, hub: Arc<Mutex<Hub>>) {
+    thread::spawn(move || {
+        for stream in listener.incoming() {
+            match stream {
+                Ok(stream) => {
+                    let hub = Arc::clone(&hub);
+                    thread::spawn(move || handle_client(stream, &hub));
+                }
+                Err(error) => lock(&hub).note(&format!("failed to accept a connection: {error}")),
+            }
+        }
+    });
+}
+
+fn handle_client(stream: TcpStream, hub: &Mutex<Hub>) {
+    let peer = stream
+        .peer_addr()
+        .map(|address| address.to_string())
+        .unwrap_or_else(|_| "?".to_string());
+    lock(hub).connected(&peer);
+
+    let mut reader = BufReader::new(stream);
+    let mut line = Vec::new();
+    let reason = loop {
+        line.clear();
+        match reader.read_until(b'\n', &mut line) {
+            Ok(0) => break "the phone closed the connection".to_string(),
+            Ok(_) => {}
+            Err(error) => break error.to_string(),
+        }
+        if line.last() == Some(&b'\n') {
+            line.pop();
+        }
+        if line.last() == Some(&b'\r') {
+            line.pop();
+        }
+        lock(hub).accept(&line);
+    };
+    lock(hub).disconnected(&peer, &reason);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io;
+
+    /// A writer whose content the test can read back.
+    #[derive(Clone, Default)]
+    struct Shared(Arc<Mutex<Vec<u8>>>);
+
+    impl Write for Shared {
+        fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+            self.0.lock().unwrap().extend_from_slice(bytes);
+            Ok(bytes.len())
+        }
+
+        fn flush(&mut self) -> io::Result<()> {
+            Ok(())
+        }
+    }
+
+    fn line(seq: u64, tag: &str, message: &str) -> Vec<u8> {
+        format!("{seq}\t1795312345678\t100\t{tag}\t{message}").into_bytes()
+    }
+
+    #[test]
+    fn parses_probe_lines() {
+        let movement = Line::parse("12\t1\t2\tCAP\tact=ACTION_MOVE src=0x20004").unwrap();
+        assert_eq!((movement.seq, movement.tag), (12, "CAP"));
+        assert!(movement.is_movement());
+
+        let button = Line::parse("13\t1\t2\tCAP\tact=ACTION_BUTTON_PRESS src=0x20004").unwrap();
+        assert!(!button.is_movement());
+
+        assert!(Line::parse("not a probe line").is_none());
+    }
+
+    #[test]
+    fn reads_plain_and_quoted_fields() {
+        let message = r#"start app=0.1 manufacturer="Xiaomi" model="POCO F5" android=15 sdk=35"#;
+        assert_eq!(field(message, "app"), Some("0.1"));
+        assert_eq!(field(message, "model"), Some("POCO F5"));
+        assert_eq!(field(message, "sdk"), Some("35"));
+        assert_eq!(field(message, "missing"), None);
+        // "id" must not match inside "android".
+        assert_eq!(field("android=15 id=7", "id"), Some("7"));
+        assert_eq!(
+            describe_phone(message),
+            "Xiaomi POCO F5, Android 15 (SDK 35), app 0.1"
+        );
+    }
+
+    #[test]
+    fn counts_lines_and_keeps_movement_out_of_the_event_list() {
+        let mut hub = Hub::new(Box::new(io::sink()));
+        hub.accept(&line(
+            1,
+            "SESSION",
+            r#"start app=0.1 manufacturer="A" model="B" android=15 sdk=35"#,
+        ));
+        hub.accept(&line(2, "CAPTURE", "state=on heldButtons=0x0"));
+        hub.accept(&line(3, "CAP", "act=ACTION_MOVE src=0x20004 x=1.0"));
+        hub.accept(&line(4, "CAP", "act=ACTION_BUTTON_PRESS src=0x20004"));
+
+        assert_eq!(hub.lines, 4);
+        assert_eq!(hub.movement_lines, 1);
+        assert_eq!(hub.capture, Some(true));
+        assert_eq!(
+            hub.phone.as_deref(),
+            Some("A B, Android 15 (SDK 35), app 0.1")
+        );
+        let tags: Vec<&str> = hub.events.iter().map(|event| event.tag.as_str()).collect();
+        assert_eq!(tags, ["SESSION", "CAPTURE", "CAP"]);
+    }
+
+    #[test]
+    fn reports_gaps_but_not_restarts() {
+        let mut hub = Hub::new(Box::new(io::sink()));
+        hub.accept(&line(4, "KEY", "act=DOWN"));
+        hub.accept(&line(7, "KEY", "act=UP"));
+        assert_eq!(hub.missing_lines, 2);
+        assert_eq!(hub.events[1].tag, "#");
+        assert!(
+            hub.events[1]
+                .message
+                .contains("2 lines missing after seq 4")
+        );
+
+        hub.accept(&line(1, "SESSION", "start"));
+        assert_eq!(hub.missing_lines, 2);
+    }
+
+    #[test]
+    fn writes_every_line_with_a_receive_time_and_notes_before_the_line() {
+        let log = Shared::default();
+        let mut hub = Hub::new(Box::new(log.clone()));
+        hub.connected("10.0.0.2:5000");
+        hub.accept(&line(1, "CAP", "act=ACTION_MOVE src=0x20004"));
+        hub.accept(&line(3, "KEY", "act=DOWN"));
+        hub.accept(b"garbage");
+        hub.disconnected("10.0.0.2:5000", "closed");
+
+        let written = String::from_utf8(log.0.lock().unwrap().clone()).unwrap();
+        let bodies: Vec<&str> = written
+            .lines()
+            .map(|record| record.split_once('\t').expect("receive time prefix").1)
+            .collect();
+        assert_eq!(
+            bodies,
+            [
+                "#\tconnected from 10.0.0.2:5000",
+                "1\t1795312345678\t100\tCAP\tact=ACTION_MOVE src=0x20004",
+                "#\tsequence gap: 1 lines missing after seq 1",
+                "3\t1795312345678\t100\tKEY\tact=DOWN",
+                "garbage",
+                "#\tdisconnected from 10.0.0.2:5000: closed",
+            ]
+        );
+        assert!(hub.connections.is_empty());
+        assert_eq!(
+            hub.last_disconnect.as_ref().map(|d| d.reason.as_str()),
+            Some("closed")
+        );
+    }
+}
