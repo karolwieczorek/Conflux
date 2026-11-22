@@ -59,7 +59,9 @@ This stage does not cover image streaming, a physical keyboard, the Quest or ALV
 
 **Done when:** it is possible to type and use an agreed set of shortcuts on the PC, and an interrupted session does not leave keys pressed.
 
-Keys travel over the input connection of stage 2 as physical keys, as described in [docs/input-protocol.md](docs/input-protocol.md). Android has no public way for an app to receive the keys and shortcuts the system handles itself. Overriding them needs a permission reserved for system apps, so the shortcuts that do not reach the app are a limitation to measure, not something the app can fix.
+Keys travel over the input connection of stage 2 as physical keys, as described in [docs/input-protocol.md](docs/input-protocol.md).
+
+In the first test, on a Xiaomi phone with Android 15, every key of the keyboard reached the app except the Windows key, and Android handled Windows+Tab and Alt+Tab itself. An activity cannot get these, but an accessibility service receives key events before the system does. The app therefore contains one, which the user has to turn on in the accessibility settings.
 
 ## 4. Quest 3 and ALVR integration
 

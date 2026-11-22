@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="key_capture_label">Conflux key capture</string>
+    <string name="key_capture_description">While input is captured in Conflux, sends the keys of a connected keyboard to the PC instead of the phone, including system shortcuts such as Alt+Tab and the Windows key. It does not read the screen and does not record what is typed.</string>
+</resources>

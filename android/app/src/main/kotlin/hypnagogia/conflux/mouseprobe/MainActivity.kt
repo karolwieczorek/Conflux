@@ -1,6 +1,7 @@
 package hypnagogia.conflux.mouseprobe
 
 import android.app.Activity
+import android.content.Intent
 import android.graphics.Typeface
 import android.hardware.input.InputManager
 import android.os.Build
@@ -8,6 +9,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.provider.Settings
 import android.text.InputType
 import android.view.InputDevice
 import android.view.KeyEvent
@@ -37,6 +39,7 @@ class MainActivity : Activity(), InputManager.InputDeviceListener {
     private lateinit var addressField: EditText
     private lateinit var connectButton: Button
     private lateinit var eventLog: TextView
+    private lateinit var shortcutButton: Button
 
     private val handler = Handler(Looper.getMainLooper())
     private val clock = SimpleDateFormat("HH:mm:ss.SSS", Locale.ROOT)
@@ -54,7 +57,6 @@ class MainActivity : Activity(), InputManager.InputDeviceListener {
     private var scrollVertical = 0f
     private var scrollHorizontal = 0f
     private var buttonState = 0
-    private var keysSent = 0L
     private var rateCount = 0
     private var rateWindowStart = 0L
     private var ratePerSecond = 0f
@@ -112,6 +114,7 @@ class MainActivity : Activity(), InputManager.InputDeviceListener {
     override fun onDestroy() {
         super.onDestroy()
         inputManager.unregisterInputDeviceListener(this)
+        KeyForwarder.capturing = false
         event("LIFECYCLE", "destroy finishing=$isFinishing")
     }
 
@@ -146,6 +149,7 @@ class MainActivity : Activity(), InputManager.InputDeviceListener {
     }
 
     private fun onCaptureChanged(hasCapture: Boolean) {
+        KeyForwarder.capturing = hasCapture
         // heldButtons shows whether the system released the buttons before capture ended.
         event(
             "CAPTURE",
@@ -220,36 +224,12 @@ class MainActivity : Activity(), InputManager.InputDeviceListener {
     }
 
     override fun dispatchKeyEvent(e: KeyEvent): Boolean {
-        val pressed = e.action == KeyEvent.ACTION_DOWN
-        // While input is captured, a physical keyboard types on the PC and not in this app.
-        val forward = captureView.hasPointerCapture() && isPhysicalKeyboard(e) &&
-            (pressed || e.action == KeyEvent.ACTION_UP)
-        if (forward) {
-            InputLink.key(e.scanCode, pressed)
-            if (pressed && e.repeatCount == 0) keysSent++
-        }
-
-        // A key that types a character is logged without saying which one, so
-        // that typed text, passwords included, never reaches a log file.
-        val typesCharacter = e.isPrintingKey || e.keyCode == KeyEvent.KEYCODE_SPACE
-        event(
-            "KEY",
-            "act=${if (pressed) "DOWN" else "UP"} " +
-                "code=${if (typesCharacter) "(character)" else KeyEvent.keyCodeToString(e.keyCode)} " +
-                "scan=${if (typesCharacter) "-" else e.scanCode.toString()} " +
-                "src=0x${hex(e.source)} dev=${e.deviceId} meta=0x${hex(e.metaState)} " +
-                "repeat=${e.repeatCount} forwarded=$forward t=${e.eventTime}",
-            show = e.repeatCount == 0,
-        )
+        // Keys arrive here only when the accessibility service did not take
+        // them first, which is always the case while it is turned off.
+        val result = KeyForwarder.handle(e, "activity")
+        if (e.repeatCount == 0) showOnScreen("KEY", result.description)
         // A forwarded key is consumed, so that it does nothing on the phone.
-        return forward || super.dispatchKeyEvent(e)
-    }
-
-    /** True for keys of a keyboard connected to the phone, not its own buttons or the on-screen keyboard. */
-    private fun isPhysicalKeyboard(e: KeyEvent): Boolean {
-        val device = e.device ?: return false
-        val external = if (Build.VERSION.SDK_INT >= 29) device.isExternal else !device.isVirtual
-        return external && e.scanCode != 0 && e.isFromSource(InputDevice.SOURCE_KEYBOARD)
+        return result.consumed || super.dispatchKeyEvent(e)
     }
 
     // --- Input devices -----------------------------------------------------
@@ -399,7 +379,11 @@ class MainActivity : Activity(), InputManager.InputDeviceListener {
 
     private fun event(tag: String, message: String, show: Boolean = true) {
         RemoteLog.log(tag, message)
-        if (!show) return
+        if (show) showOnScreen(tag, message)
+    }
+
+    /** Adds a line to the list on the screen without logging it. */
+    private fun showOnScreen(tag: String, message: String) {
         recentLines.addFirst("${clock.format(Date())} $tag $message")
         while (recentLines.size > MAX_RECENT_LINES) recentLines.removeLast()
         recentDirty = true
@@ -424,11 +408,15 @@ class MainActivity : Activity(), InputManager.InputDeviceListener {
             append(String.format(Locale.ROOT, "Move events: %d (%d samples), %.0f/s\n", moveEvents, moveSamples, ratePerSecond))
             append("Buttons: ").append(buttonNames(buttonState)).append('\n')
             append(String.format(Locale.ROOT, "Scroll: Σvertical=%.1f Σhorizontal=%.1f\n", scrollVertical, scrollHorizontal))
-            append("Key presses sent: ").append(keysSent).append('\n')
+            append("Key presses sent: ").append(KeyForwarder.keysSent.get()).append('\n')
+            append("System shortcuts: ")
+            append(if (KeyCaptureService.running) "sent to the PC" else "handled by the phone")
+            append('\n')
             append("Input to PC: ").append(inputStatus()).append('\n')
             append("Logs: ").append(logStatus())
         }
         connectButton.text = if (RemoteLog.endpoint != null) "Disconnect" else "Connect"
+        shortcutButton.visibility = if (KeyCaptureService.running) View.GONE else View.VISIBLE
         if (recentDirty) {
             eventLog.text = recentLines.joinToString("\n")
             recentDirty = false
@@ -444,7 +432,7 @@ class MainActivity : Activity(), InputManager.InputDeviceListener {
         moveSamples = 0
         scrollVertical = 0f
         scrollHorizontal = 0f
-        keysSent = 0
+        KeyForwarder.keysSent.set(0)
         recentLines.clear()
         event("UI", "counters cleared")
     }
@@ -510,6 +498,15 @@ class MainActivity : Activity(), InputManager.InputDeviceListener {
             addView(connectButton, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
         }
 
+        // Shown only while the accessibility service is off. Only the user can
+        // turn it on, in the system settings.
+        shortcutButton = Button(this).apply {
+            text = "Send system shortcuts to the PC: turn on Conflux key capture"
+            isAllCaps = false
+            isFocusable = false
+            setOnClickListener { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
+        }
+
         eventLog = TextView(this).apply {
             typeface = Typeface.MONOSPACE
             textSize = 11f
@@ -525,6 +522,7 @@ class MainActivity : Activity(), InputManager.InputDeviceListener {
             addView(captureView, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
             addView(captureRow, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
             addView(networkRow, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+            addView(shortcutButton, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
             addView(logScroll, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
         }
         // The padding from fitsSystemWindows replaces a view's own padding, hence the wrapper.

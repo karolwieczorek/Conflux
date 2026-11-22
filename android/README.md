@@ -22,6 +22,8 @@ Tool versions: Android Gradle Plugin 9.5.2 with built-in Kotlin support, Gradle 
 - **Clear** resets the counters and the event list on the screen.
 - **Connect** opens the input and the log connection to the address entered as `host` or `host:port`. The default port is 47800. The address is remembered, and the connections resume when the app is started again.
 
+A further button opens the accessibility settings of the phone. It is shown only while Conflux key capture is off, which the section on system shortcuts explains.
+
 The top panel shows the capture state, the connected mice, the sum of relative movement, the number of events and samples, the pressed buttons, the sum of scrolling and the state of both connections to the PC. For the input connection it also shows the round trip of the last ping. The list below holds the last 200 events, newest first. Movement does not go to the list, only to the counters and the logs.
 
 The back gesture and button are ignored, because the right button of an uncaptured mouse reaches the app as "back". Close the app with the home button.
@@ -32,7 +34,13 @@ Input is sent only while it is captured. Movement, button changes, wheel steps a
 
 Keys are sent as physical keys, so the keyboard layout set in Windows decides what they type. Only keys of a keyboard connected to the phone are sent, not the phone's own buttons or the on-screen keyboard. A key that is sent does nothing on the phone.
 
-Android handles some keys and shortcuts itself before an app sees them, and it has no public way for an app to receive them. Which ones reach the app is what the `KEY` lines of the log show.
+### System shortcuts
+
+Android handles some keys and shortcuts itself before an app sees them. In the test on a Xiaomi phone with Android 15 these were the Windows key, Windows+Tab and Alt+Tab. All other keys of the keyboard reached the app.
+
+An accessibility service receives key events before the system does, so the app contains one, **Conflux key capture**. With it turned on, those shortcuts go to the PC as well. The service asks for key events only. It does not receive accessibility events and does not read the content of windows, and like the rest of the app it takes keys only while input is captured.
+
+Only the user can turn the service on, in the accessibility settings of the phone. The app shows a button that opens them while the service is off. For an app installed from an APK file, Android may first require allowing restricted settings on the app's page in the system settings.
 
 Input produced while there is no connection is dropped, so nothing is replayed after a reconnect. When capture ends or an input device is removed, the app tells the PC to release all buttons and keys.
 
@@ -51,7 +59,8 @@ seq    wall clock [ms]    time since boot [µs]    tag    message
 | `CAPTURE` | Capture request, release requested with the button, and state change with the buttons held at that moment |
 | `CAP` | Mouse event received while capture is on |
 | `UNCAP` | Mouse event received without capture |
-| `KEY` | Key event, with `forwarded` saying whether it was sent to the PC. A key that types a character is logged as `(character)` without its code, so that typed text never reaches a log |
+| `KEY` | Key event, with `forwarded` saying whether it was sent to the PC and `via` saying whether the accessibility service or the activity received it. A key that types a character is logged as `(character)` without its code, so that typed text never reaches a log |
+| `KEYSERVICE` | The accessibility service was turned on or off |
 | `BACK` | The "back" action was invoked |
 | `FOCUS` | Window focus change |
 | `LIFECYCLE` | Activity state change |
