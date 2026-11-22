@@ -1,6 +1,6 @@
 # Conflux Mouse Probe
 
-The Android app of [ROADMAP.md](../ROADMAP.md). It captures a physical mouse and keyboard connected to the phone and sends their input to the [receiver](../receiver/README.md) on the PC, which is stages 2 and 3. It shows the image of the PC that the receiver sends, which is stage 4. It also shows the mouse events it receives, with and without pointer capture, and sends them to the PC as logs, which was stage 1.
+The Android app of [ROADMAP.md](../ROADMAP.md). It captures a physical mouse and keyboard connected to the phone and sends their input to the [receiver](../receiver/README.md) on the PC, which is stages 2 and 3. It shows the image of the PC that the receiver sends, which is stage 4. It connects to several PCs at the same time and switches between them, which is stage 5. It also shows the mouse events it receives, with and without pointer capture, and sends them to the PC as logs, which was stage 1.
 
 ## Building
 
@@ -21,14 +21,32 @@ Tool versions: Android Gradle Plugin 9.5.2 with built-in Kotlin support, Gradle 
 - **Capture input** turns pointer capture on. From then on the mouse and the keyboard control the PC instead of the phone. The button is operated by touch, and the input is released the same way.
 - **Show PC screen** shows the image of the PC behind the controls and hides the controls. **Controls**, at the bottom of the screen, brings them back. The image is independent of the input: either can be on without the other.
 - **Monitor 1 of 2: show the next one** appears while the image is on and the PC has more than one monitor. It moves on to the next monitor, and the choice is remembered.
+- **PC 1 of 2: switch** appears while more than one PC is connected. It makes the next PC the active one. It stays on top of the image, in the bottom corner.
 - **Clear** resets the counters and the event list on the screen.
-- **Connect** opens the input and the log connection to the address entered as `host` or `host:port`. The default port is 47800. The address is remembered, and the connections resume when the app is started again.
+- **Connect** opens the connections to the addresses entered, each as `host` or `host:port`, with spaces between them. The default port is 47800. The addresses are remembered, and the connections resume when the app is started again.
 
 A further button opens the accessibility settings of the phone. It is shown only while Conflux key capture is off, which the section on system shortcuts explains.
 
-The top panel shows the capture state, the connected mice, the sum of relative movement, the number of events and samples, the pressed buttons, the sum of scrolling and the state of both connections to the PC. For the input connection it also shows the round trip of the last ping. The list below holds the last 200 events, newest first. Movement does not go to the list, only to the counters and the logs.
+The top panel shows the capture state, the connected mice, the sum of relative movement, the number of events and samples, the pressed buttons and the sum of scrolling. Below that it lists the PCs, each with the state of its input connection, the round trip of the last ping and the state of its image. The active PC is marked with `>`. The last line is the state of the log connection. The list below holds the last 200 events, newest first. Movement does not go to the list, only to the counters and the logs.
 
 The back gesture and button are ignored, because the right button of an uncaptured mouse reaches the app as "back". Close the app with the home button.
+
+## Several PCs
+
+The app connects to every address entered, and the connections to all of the PCs stay open. One PC is the active one. It receives the input, and its image fills the window. The image of every other PC is a small preview at the top.
+
+A switch makes the next PC the active one, and after the last the first. It closes and opens no connection: the input goes to the other PC from then on, and the images swap places. There are two ways to switch:
+
+- the **PC 1 of 2: switch** button, by touch,
+- the Scroll Lock key, while input is captured.
+
+With more than one PC connected, Scroll Lock is used up by the switch and reaches no PC. With one PC it goes to the PC like any other key.
+
+At a switch the PC that is left is told to release all buttons and keys. A key that is held during the switch does not reach the new PC until it is pressed again.
+
+The logs go to the first PC of the list. The monitor shown is remembered for each PC.
+
+This has been built but not yet tried with two PCs.
 
 ## Input
 
@@ -50,7 +68,7 @@ Input produced while there is no connection is dropped, so nothing is replayed a
 
 The image of the PC arrives over a connection of its own, in the format described in [docs/image-protocol.md](../docs/image-protocol.md). The app decodes it with the hardware decoder of the phone and fits it to the window, keeping the proportions of the PC screen. Turning the phone sideways gives a monitor more room.
 
-The connection exists only while the image is shown. With the image off, or the app in the background, the PC captures and encodes nothing.
+The connection exists only while the image is shown. With the image off, or the app in the background, the PC captures and encodes nothing. While the image is on, every connected PC sends its image, the active one and the previews alike. A PC whose screen is still sends next to nothing.
 
 ## Logs
 
@@ -69,12 +87,14 @@ seq    wall clock [ms]    time since boot [µs]    tag    message
 | `UNCAP` | Mouse event received without capture |
 | `KEY` | Key event, with `forwarded` saying whether it was sent to the PC and `via` saying whether the accessibility service or the activity received it. A key that types a character is logged as `(character)` without its code, so that typed text never reaches a log |
 | `KEYSERVICE` | The accessibility service was turned on or off |
-| `VIDEO` | Start and end of the image stream, and every five seconds its size, pictures per second and bit rate |
+| `VIDEO` | Start and end of the image stream of a PC, and every five seconds its size, pictures per second and bit rate |
+| `PCS` | The addresses the app connects to, and the end of those connections |
+| `SWITCH` | A switch of the active PC: from which to which, whether by key or by touch, and the state of the new PC's connections at that moment |
 | `BACK` | The "back" action was invoked |
 | `FOCUS` | Window focus change |
 | `LIFECYCLE` | Activity state change |
 | `NET` | Connection to and disconnection from the receiver, for logs |
-| `INPUT` | Connection and disconnection of the input channel, and the round trip of its pings, summarised every ten pings |
+| `INPUT` | Connection and disconnection of the input channel of a PC, and the round trip of its pings, summarised every ten pings |
 | `CRASH` | Uncaught exception, line by line |
 
 Mouse events have the fields `act` (action), `src` (source), `dev` (device id), `t` (event time in ms, from Android 14 also `tn` in ns), `x`, `y`, `relx`, `rely`, `btn` (button state) and optionally `ab` (the button the action refers to), `vscroll`, `hscroll` and `hist`. The `hist` field holds the earlier samples of the same batch as `time:x:y`.

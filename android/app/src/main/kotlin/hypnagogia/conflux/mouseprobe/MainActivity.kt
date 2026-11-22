@@ -2,6 +2,7 @@ package hypnagogia.conflux.mouseprobe
 
 import android.app.Activity
 import android.content.Intent
+import android.graphics.SurfaceTexture
 import android.graphics.Typeface
 import android.hardware.input.InputManager
 import android.os.Build
@@ -16,8 +17,7 @@ import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.Surface
-import android.view.SurfaceHolder
-import android.view.SurfaceView
+import android.view.TextureView
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
@@ -42,10 +42,11 @@ class MainActivity : Activity(), InputManager.InputDeviceListener {
     private lateinit var statusView: TextView
     private lateinit var root: FrameLayout
     private lateinit var controls: View
-    private lateinit var videoView: SurfaceView
+    private lateinit var imageLayer: FrameLayout
     private lateinit var screenButton: Button
     private lateinit var monitorButton: Button
     private lateinit var menuButton: Button
+    private lateinit var switchButton: Button
     private lateinit var captureButton: Button
     private lateinit var addressField: EditText
     private lateinit var connectButton: Button
@@ -72,15 +73,20 @@ class MainActivity : Activity(), InputManager.InputDeviceListener {
     private var rateWindowStart = 0L
     private var ratePerSecond = 0f
 
-    // The image of the PC. It is shown when the user turned it on, an address
-    // is connected and the surface exists.
+    // The images of the PCs. Every PC has a view of its own, and its image is
+    // shown when the user turned the image on and the view has a surface.
     private var imageEnabled = false
-    private var imageMonitor = 0
-    private var imageSurface: Surface? = null
-    private var imagePictures = 0L
-    private var imageBytes = 0L
-    private var imageFps = 0f
-    private var imageMbit = 0f
+    private val imageViews = HashMap<Pc, TextureView>()
+    private val imageSurfaces = HashMap<Pc, Surface>()
+    private val imageRates = HashMap<Pc, ImageRate>()
+
+    /** What a PC sent up to the last look, and the rates that follow from it. */
+    private class ImageRate {
+        var pictures = 0L
+        var bytes = 0L
+        var fps = 0f
+        var mbit = 0f
+    }
 
     private val refresh = object : Runnable {
         override fun run() {
@@ -94,9 +100,9 @@ class MainActivity : Activity(), InputManager.InputDeviceListener {
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         inputManager = getSystemService(InputManager::class.java)
         setContentView(buildUi())
-        VideoLink.onSizeChanged = { _, _ -> layoutImage() }
+        Pcs.onSwitched = { onPcSwitched() }
+        rebuildImageViews()
         val prefs = getSharedPreferences(ProbeApp.PREFS, MODE_PRIVATE)
-        imageMonitor = prefs.getInt(ProbeApp.KEY_IMAGE_MONITOR, 0)
         if (prefs.getBoolean(ProbeApp.KEY_IMAGE_ENABLED, false)) setImageEnabled(true)
 
         // A mouse right-click arrives as "back" when the pointer is not captured.
@@ -139,8 +145,11 @@ class MainActivity : Activity(), InputManager.InputDeviceListener {
     override fun onDestroy() {
         super.onDestroy()
         inputManager.unregisterInputDeviceListener(this)
-        VideoLink.onSizeChanged = null
-        VideoLink.hide()
+        Pcs.onSwitched = null
+        for (pc in Pcs.list) {
+            pc.video.onSizeChanged = null
+            pc.video.hide()
+        }
         KeyForwarder.capturing = false
         event("LIFECYCLE", "destroy finishing=$isFinishing")
     }
@@ -186,7 +195,7 @@ class MainActivity : Activity(), InputManager.InputDeviceListener {
         if (!hasCapture) {
             buttonState = 0
             // The app will not see the release of a button that is still down.
-            InputLink.releaseAll()
+            Pcs.releaseAll()
         }
         captureButton.text = if (hasCapture) "Release input" else "Capture input"
         // A focused text field would take the captured events away from captureView.
@@ -195,6 +204,7 @@ class MainActivity : Activity(), InputManager.InputDeviceListener {
 
     private fun onCapturedEvent(e: MotionEvent): Boolean {
         buttonState = e.buttonState
+        val input = Pcs.active?.input
         val action = e.actionMasked
         val isMove = action == MotionEvent.ACTION_MOVE || action == MotionEvent.ACTION_HOVER_MOVE
         if (isMove && e.isFromSource(InputDevice.SOURCE_MOUSE_RELATIVE)) {
@@ -212,20 +222,20 @@ class MainActivity : Activity(), InputManager.InputDeviceListener {
             moveEvents++
             moveSamples += e.historySize + 1
             rateCount++
-            InputLink.move(dx.roundToInt(), dy.roundToInt())
+            input?.move(dx.roundToInt(), dy.roundToInt())
         } else if (action == MotionEvent.ACTION_SCROLL) {
             val vertical = e.getAxisValue(MotionEvent.AXIS_VSCROLL)
             val horizontal = e.getAxisValue(MotionEvent.AXIS_HSCROLL)
             scrollVertical += vertical
             scrollHorizontal += horizontal
-            InputLink.scroll(
+            input?.scroll(
                 (vertical * InputProtocol.WHEEL_STEP).roundToInt(),
                 (horizontal * InputProtocol.WHEEL_STEP).roundToInt(),
             )
         } else if (action == MotionEvent.ACTION_BUTTON_PRESS || action == MotionEvent.ACTION_BUTTON_RELEASE) {
             // ACTION_DOWN and ACTION_UP are not sent for every button change, these are.
             wireButton(e.actionButton)?.let {
-                InputLink.button(it, pressed = action == MotionEvent.ACTION_BUTTON_PRESS)
+                input?.button(it, pressed = action == MotionEvent.ACTION_BUTTON_PRESS)
             }
         }
         event("CAP", describe(e), show = !isMove)
@@ -271,7 +281,7 @@ class MainActivity : Activity(), InputManager.InputDeviceListener {
     override fun onInputDeviceRemoved(deviceId: Int) {
         val description = knownDevices.remove(deviceId) ?: "id=$deviceId"
         // A mouse that is gone cannot report the release of its buttons.
-        InputLink.releaseAll()
+        Pcs.releaseAll()
         event("DEVICE", "removed $description captured=${captureView.hasPointerCapture()}")
     }
 
@@ -300,37 +310,42 @@ class MainActivity : Activity(), InputManager.InputDeviceListener {
         return if (names.isEmpty()) "none" else names.joinToString(", ")
     }
 
-    // --- Log connection ----------------------------------------------------
+    // --- Connections to the PCs --------------------------------------------
 
     private fun toggleConnection() {
         val prefs = getSharedPreferences(ProbeApp.PREFS, MODE_PRIVATE)
-        if (RemoteLog.endpoint != null) {
-            RemoteLog.disconnect()
-            InputLink.disconnect()
-            updateImage()
+        if (Pcs.list.isNotEmpty()) {
+            Pcs.disconnect()
+            rebuildImageViews()
             prefs.edit().putBoolean(ProbeApp.KEY_LOG_ENABLED, false).apply()
             return
         }
-        val target = RemoteLog.parseEndpoint(addressField.text.toString())
-        if (target == null) {
-            addressField.error = "Enter the address as host:port"
+        val targets = RemoteLog.parseEndpoints(addressField.text.toString())
+        if (targets == null) {
+            addressField.error = "Enter each address as host or host:port, with spaces between them"
             return
         }
         prefs.edit()
-            .putString(ProbeApp.KEY_LOG_TARGET, target.toString())
+            .putString(ProbeApp.KEY_LOG_TARGET, targets.joinToString(" "))
             .putBoolean(ProbeApp.KEY_LOG_ENABLED, true)
             .apply()
         hideKeyboard()
-        RemoteLog.connect(target)
-        InputLink.connect(target)
-        updateImage()
+        Pcs.connect(targets)
+        rebuildImageViews()
     }
 
-    private fun inputStatus(): String = when (InputLink.state) {
-        InputLink.State.OFF -> "off"
-        InputLink.State.CONNECTING -> "connecting" + (InputLink.lastError?.let { " ($it)" } ?: "")
+    /** The active PC changed, by touch or by key. */
+    private fun onPcSwitched() {
+        showOnScreen("SWITCH", "active PC ${Pcs.active?.number} of ${Pcs.list.size}")
+        layoutImages()
+        orderImages()
+        render()
+    }
+
+    private fun inputStatus(pc: Pc): String = when (pc.input.state) {
+        InputLink.State.CONNECTING -> "connecting" + (pc.input.lastError?.let { " ($it)" } ?: "")
         InputLink.State.CONNECTED -> {
-            val roundTrip = InputLink.roundTripMs
+            val roundTrip = pc.input.roundTripMs
             if (roundTrip < 0) "connected" else String.format(Locale.ROOT, "connected, round trip %.1f ms", roundTrip)
         }
     }
@@ -427,13 +442,17 @@ class MainActivity : Activity(), InputManager.InputDeviceListener {
             ratePerSecond = rateCount * 1_000f / elapsed
             rateCount = 0
             rateWindowStart = now
-            val pictures = VideoLink.pictures.get()
-            val bytes = VideoLink.bytes.get()
-            imageFps = (pictures - imagePictures) * 1_000f / elapsed
-            imageMbit = (bytes - imageBytes) * 8f / 1_000f / elapsed
-            imagePictures = pictures
-            imageBytes = bytes
+            for (pc in Pcs.list) {
+                val rate = imageRates.getOrPut(pc) { ImageRate() }
+                val pictures = pc.video.pictures.get()
+                val bytes = pc.video.bytes.get()
+                rate.fps = (pictures - rate.pictures) * 1_000f / elapsed
+                rate.mbit = (bytes - rate.bytes) * 8f / 1_000f / elapsed
+                rate.pictures = pictures
+                rate.bytes = bytes
+            }
         }
+        val active = Pcs.active
         statusView.text = buildString {
             append("Capture: ")
             append(if (captureView.hasPointerCapture()) "ON" else "off")
@@ -447,19 +466,28 @@ class MainActivity : Activity(), InputManager.InputDeviceListener {
             append("System shortcuts: ")
             append(if (KeyCaptureService.running) "sent to the PC" else "handled by the phone")
             append('\n')
-            append("Input to PC: ").append(inputStatus()).append('\n')
-            append("Image from PC: ").append(imageStatus()).append('\n')
+            if (Pcs.list.isEmpty()) append("PCs: not connected\n")
+            for (pc in Pcs.list) {
+                // The marked PC is the active one: it gets the input.
+                append(if (pc === active) "> " else "  ")
+                append("PC ").append(pc.number).append("  ").append(pc.endpoint).append('\n')
+                append("    input: ").append(inputStatus(pc)).append('\n')
+                append("    image: ").append(imageStatus(pc)).append('\n')
+            }
             append("Logs: ").append(logStatus())
         }
-        connectButton.text = if (RemoteLog.endpoint != null) "Disconnect" else "Connect"
+        connectButton.text = if (Pcs.list.isNotEmpty()) "Disconnect" else "Connect"
         screenButton.text = if (imageEnabled) "Hide PC screen" else "Show PC screen"
-        val monitors = VideoLink.monitors
-        val shown = monitors.getOrNull(VideoLink.shownMonitor)
+        val monitors = active?.video?.monitors.orEmpty()
+        val shownIndex = active?.video?.shownMonitor ?: 0
+        val shown = monitors.getOrNull(shownIndex)
         monitorButton.visibility = if (imageEnabled && monitors.size > 1 && shown != null) View.VISIBLE else View.GONE
         if (shown != null) {
-            monitorButton.text = "Monitor ${VideoLink.shownMonitor + 1} of ${monitors.size} " +
+            monitorButton.text = "Monitor ${shownIndex + 1} of ${monitors.size} " +
                 "(${shown.width}x${shown.height}): show the next one"
         }
+        switchButton.visibility = if (Pcs.list.size > 1) View.VISIBLE else View.GONE
+        if (active != null) switchButton.text = "PC ${active.number} of ${Pcs.list.size}: switch"
         shortcutButton.visibility = if (KeyCaptureService.running) View.GONE else View.VISIBLE
         if (recentDirty) {
             eventLog.text = recentLines.joinToString("\n")
@@ -504,22 +532,8 @@ class MainActivity : Activity(), InputManager.InputDeviceListener {
             setPadding(pad, pad, pad, pad)
         }
 
-        videoView = SurfaceView(this).apply {
-            visibility = View.GONE
-            holder.addCallback(object : SurfaceHolder.Callback {
-                override fun surfaceCreated(holder: SurfaceHolder) {
-                    imageSurface = holder.surface
-                    updateImage()
-                }
-
-                override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {}
-
-                override fun surfaceDestroyed(holder: SurfaceHolder) {
-                    imageSurface = null
-                    updateImage()
-                }
-            })
-        }
+        // Holds one view per PC, which rebuildImageViews puts there.
+        imageLayer = FrameLayout(this).apply { visibility = View.GONE }
 
         // Buttons stay unfocusable so that focus, and with it the captured events,
         // remains on captureView.
@@ -550,8 +564,9 @@ class MainActivity : Activity(), InputManager.InputDeviceListener {
 
         val prefs = getSharedPreferences(ProbeApp.PREFS, MODE_PRIVATE)
         addressField = EditText(this).apply {
-            hint = "PC address, e.g. 192.168.1.10:${RemoteLog.DEFAULT_PORT}"
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
+            hint = "PC addresses with spaces between, e.g. 192.168.1.10 192.168.1.11:${RemoteLog.DEFAULT_PORT}"
+            // Not the URI keyboard, which makes a space hard to reach.
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
             setSingleLine()
             textSize = 14f
             setText(prefs.getString(ProbeApp.KEY_LOG_TARGET, ""))
@@ -618,17 +633,28 @@ class MainActivity : Activity(), InputManager.InputDeviceListener {
             }
         }
 
-        // From the bottom up: the image, the transparent capture target, the
-        // controls and the button that shows and hides them. The padding from
+        // Always on top as well, so that the PC can be switched by touch while
+        // the image covers the window. Shown only with more than one PC.
+        switchButton = Button(this).apply {
+            isAllCaps = false
+            isFocusable = false
+            visibility = View.GONE
+            alpha = 0.7f
+            setOnClickListener { Pcs.switchToNext("touch") }
+        }
+
+        // From the bottom up: the images, the transparent capture target, the
+        // controls and the buttons that stay on top. The padding from
         // fitsSystemWindows replaces a view's own padding, hence the wrapper.
         root = FrameLayout(this).apply {
             fitsSystemWindows = true
-            addView(videoView, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT, Gravity.CENTER))
+            addView(imageLayer, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
             addView(captureView, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
             addView(controls, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
             addView(menuButton, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.BOTTOM or Gravity.END))
+            addView(switchButton, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.BOTTOM or Gravity.START))
             addOnLayoutChangeListener { _, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom ->
-                if (right - left != oldRight - oldLeft || bottom - top != oldBottom - oldTop) layoutImage()
+                if (right - left != oldRight - oldLeft || bottom - top != oldBottom - oldTop) layoutImages()
             }
         }
         return root
@@ -642,68 +668,151 @@ class MainActivity : Activity(), InputManager.InputDeviceListener {
             .putBoolean(ProbeApp.KEY_IMAGE_ENABLED, enabled)
             .apply()
         event("UI", "image ${if (enabled) "on" else "off"}")
-        // Showing the view creates its surface, which starts the stream.
-        videoView.visibility = if (enabled) View.VISIBLE else View.GONE
+        // Showing the views creates their surfaces, which starts the streams.
+        imageLayer.visibility = if (enabled) View.VISIBLE else View.GONE
         menuButton.visibility = if (enabled) View.VISIBLE else View.GONE
         // Over the image the controls are see-through, and they step aside at
         // first so that the screen of the PC is what appears.
         controls.setBackgroundColor(if (enabled) 0xD0101418.toInt() else 0)
         controls.visibility = if (enabled) View.GONE else View.VISIBLE
-        updateImage()
+        updateImages()
     }
 
-    /** Starts or stops the stream according to what is wanted and possible. */
-    private fun updateImage() {
-        val endpoint = RemoteLog.endpoint
-        val surface = imageSurface
-        if (imageEnabled && endpoint != null && surface != null) {
-            VideoLink.show(endpoint, surface, imageMonitor)
-        } else {
-            VideoLink.hide()
+    /**
+     * Gives every PC a view for its image, in place of the views there were.
+     * Called when the list of PCs changed.
+     *
+     * A TextureView keeps the last picture it got and can be resized and
+     * stacked like any view. That is what lets the image of every PC stay on
+     * while the PCs swap places.
+     */
+    private fun rebuildImageViews() {
+        // Removing a view destroys its surface, and its listener drops it.
+        imageLayer.removeAllViews()
+        imageViews.clear()
+        imageSurfaces.clear()
+        imageRates.clear()
+        for (pc in Pcs.list) {
+            val view = TextureView(this)
+            view.surfaceTextureListener = object : TextureView.SurfaceTextureListener {
+                override fun onSurfaceTextureAvailable(texture: SurfaceTexture, width: Int, height: Int) {
+                    imageSurfaces[pc] = Surface(texture)
+                    updateImages()
+                }
+
+                override fun onSurfaceTextureSizeChanged(texture: SurfaceTexture, width: Int, height: Int) {}
+
+                override fun onSurfaceTextureDestroyed(texture: SurfaceTexture): Boolean {
+                    val surface = imageSurfaces.remove(pc)
+                    updateImages()
+                    surface?.release()
+                    return true
+                }
+
+                override fun onSurfaceTextureUpdated(texture: SurfaceTexture) {}
+            }
+            pc.video.onSizeChanged = { layoutImages() }
+            imageViews[pc] = view
+            imageLayer.addView(view, FrameLayout.LayoutParams(1, 1))
+        }
+        layoutImages()
+        orderImages()
+        updateImages()
+    }
+
+    /** Starts or stops the stream of every PC according to what is wanted and possible. */
+    private fun updateImages() {
+        for (pc in Pcs.list) {
+            val surface = imageSurfaces[pc]
+            if (imageEnabled && surface != null) pc.video.show(surface, pc.monitor) else pc.video.hide()
         }
     }
 
-    /** Moves on to the next monitor of the PC, and from the last back to the first. */
+    /** Moves on to the next monitor of the active PC, and from the last back to the first. */
     private fun showNextMonitor() {
-        val count = VideoLink.monitors.size
+        val pc = Pcs.active ?: return
+        val count = pc.video.monitors.size
         if (count < 2) return
-        imageMonitor = (VideoLink.shownMonitor + 1) % count
-        getSharedPreferences(ProbeApp.PREFS, MODE_PRIVATE).edit()
-            .putInt(ProbeApp.KEY_IMAGE_MONITOR, imageMonitor)
-            .apply()
-        event("UI", "image monitor=${imageMonitor + 1}/$count")
-        updateImage()
+        Pcs.setMonitor(pc, (pc.video.shownMonitor + 1) % count)
+        event("UI", "image pc=${pc.number} monitor=${pc.monitor + 1}/$count")
+        updateImages()
     }
 
-    /** Sizes the image to fill the window while keeping the proportions of the PC screen. */
-    private fun layoutImage() {
-        val pictureWidth = VideoLink.width
-        val pictureHeight = VideoLink.height
+    /**
+     * Places the images. The active PC fills the window while keeping the
+     * proportions of its screen, and the others are small previews in a row
+     * at the top.
+     */
+    private fun layoutImages() {
         val availableWidth = root.width - root.paddingLeft - root.paddingRight
         val availableHeight = root.height - root.paddingTop - root.paddingBottom
-        if (pictureWidth <= 0 || pictureHeight <= 0 || availableWidth <= 0 || availableHeight <= 0) return
-        val scale = minOf(availableWidth.toFloat() / pictureWidth, availableHeight.toFloat() / pictureHeight)
-        val params = videoView.layoutParams as FrameLayout.LayoutParams
-        val width = (pictureWidth * scale).roundToInt()
-        val height = (pictureHeight * scale).roundToInt()
-        if (params.width != width || params.height != height) {
-            params.width = width
-            params.height = height
-            videoView.layoutParams = params
+        if (availableWidth <= 0 || availableHeight <= 0) return
+        val active = Pcs.active
+        val previews = Pcs.list.size - 1
+        val previewWidth = availableWidth / PREVIEW_FRACTION
+        val gap = dp(4)
+        var left = (availableWidth - previews * previewWidth - (previews - 1) * gap) / 2
+        for (pc in Pcs.list) {
+            val view = imageViews[pc] ?: continue
+            // Until the decoder reports the size, assume the usual shape of a monitor.
+            val known = pc.video.width > 0 && pc.video.height > 0
+            val pictureWidth = if (known) pc.video.width else 16
+            val pictureHeight = if (known) pc.video.height else 9
+            val width: Int
+            val height: Int
+            val gravity: Int
+            val margin: Int
+            if (pc === active) {
+                val scale = minOf(availableWidth.toFloat() / pictureWidth, availableHeight.toFloat() / pictureHeight)
+                width = (pictureWidth * scale).roundToInt()
+                height = (pictureHeight * scale).roundToInt()
+                gravity = Gravity.CENTER
+                margin = 0
+            } else {
+                width = previewWidth
+                height = previewWidth * pictureHeight / pictureWidth
+                gravity = Gravity.TOP or Gravity.START
+                margin = left
+                left += previewWidth + gap
+            }
+            val params = view.layoutParams as FrameLayout.LayoutParams
+            if (params.width != width || params.height != height || params.gravity != gravity ||
+                params.leftMargin != margin
+            ) {
+                params.width = width
+                params.height = height
+                params.gravity = gravity
+                params.leftMargin = margin
+                view.layoutParams = params
+            }
         }
     }
 
-    private fun imageStatus(): String = when {
-        !imageEnabled -> "off"
-        RemoteLog.endpoint == null -> "waiting for a connection"
-        VideoLink.state == VideoLink.State.STREAMING -> String.format(
-            Locale.ROOT, "%dx%d, %.0f fps, %.1f Mbit/s", VideoLink.width, VideoLink.height, imageFps, imageMbit,
-        )
-        else -> "connecting" + (VideoLink.lastError?.let { " ($it)" } ?: "")
+    /** Puts the previews on top of the image of the active PC. */
+    private fun orderImages() {
+        val active = Pcs.active
+        for (pc in Pcs.list) {
+            if (pc !== active) imageViews[pc]?.bringToFront()
+        }
+    }
+
+    private fun imageStatus(pc: Pc): String {
+        val video = pc.video
+        val rate = imageRates[pc]
+        return when {
+            !imageEnabled -> "off"
+            video.state == VideoLink.State.STREAMING -> String.format(
+                Locale.ROOT, "%dx%d, %.0f fps, %.1f Mbit/s", video.width, video.height, rate?.fps ?: 0f, rate?.mbit ?: 0f,
+            )
+            else -> "connecting" + (video.lastError?.let { " ($it)" } ?: "")
+        }
     }
 
     private companion object {
         const val REFRESH_MS = 100L
         const val MAX_RECENT_LINES = 200
+
+        /** The window is this many times as wide as a preview. */
+        const val PREVIEW_FRACTION = 4
     }
 }

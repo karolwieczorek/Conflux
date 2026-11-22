@@ -44,28 +44,20 @@ object VideoProtocol {
 }
 
 /**
- * Receives the image of the PC and shows it on a surface.
+ * Receives the image of one PC and shows it on a surface.
  *
  * The connection exists only while the image is shown, so the PC captures and
- * encodes nothing otherwise.
+ * encodes nothing otherwise. Every PC has a link of its own, and the links of
+ * several PCs stream at the same time.
  */
-object VideoLink {
-    private const val CONNECT_TIMEOUT_MS = 3_000
-
-    /** The PC sends a keep-alive twice a second when the screen is still. */
-    private const val SILENCE_LIMIT_MS = 3_000
-    private const val RECONNECT_DELAY_MS = 1_000L
-    private const val REPORT_INTERVAL_MS = 5_000L
-
-    /** A picture larger than this means the stream is out of step. */
-    private const val MAX_PICTURE_BYTES = 8 * 1024 * 1024
+class VideoLink(private val label: String, private val endpoint: RemoteLog.Endpoint) {
 
     enum class State { OFF, CONNECTING, STREAMING }
 
     /** A monitor of the PC, as the PC describes it. */
     class Monitor(val width: Int, val height: Int, val primary: Boolean)
 
-    private class Target(val endpoint: RemoteLog.Endpoint, val surface: Surface, val monitor: Int)
+    private class Target(val surface: Surface, val monitor: Int)
 
     @Volatile
     var state = State.OFF
@@ -99,11 +91,14 @@ object VideoLink {
 
     /** Called on the main thread when the size of the picture is known or changes. */
     @Volatile
-    var onSizeChanged: ((Int, Int) -> Unit)? = null
+    var onSizeChanged: (() -> Unit)? = null
 
     private val mainThread = Handler(Looper.getMainLooper())
     private val lock = ReentrantLock()
     private val wake = lock.newCondition()
+
+    @Volatile
+    private var closed = false
 
     @Volatile
     private var target: Target? = null
@@ -111,25 +106,29 @@ object VideoLink {
     @Volatile
     private var socket: Socket? = null
 
-    fun start() {
-        thread(name = "video-link", isDaemon = true) { run() }
+    init {
+        thread(name = "video-link $label", isDaemon = true) { run() }
     }
 
-    /** Shows monitor number [monitor] of the PC at [endpoint] on [surface]. */
-    fun show(endpoint: RemoteLog.Endpoint, surface: Surface, monitor: Int) {
+    /** Shows monitor number [monitor] of the PC on [surface]. */
+    fun show(surface: Surface, monitor: Int) {
+        if (closed) return
         val current = target
-        if (current != null && current.endpoint == endpoint && current.surface === surface &&
-            current.monitor == monitor
-        ) {
-            return
-        }
+        if (current != null && current.surface === surface && current.monitor == monitor) return
         lastError = null
-        target = Target(endpoint, surface, monitor)
+        target = Target(surface, monitor)
         interrupt()
     }
 
     fun hide() {
         if (target == null) return
+        target = null
+        interrupt()
+    }
+
+    /** Ends the stream for good. */
+    fun close() {
+        closed = true
         target = null
         interrupt()
     }
@@ -144,7 +143,7 @@ object VideoLink {
     }
 
     private fun run() {
-        while (true) {
+        while (!closed) {
             val wanted = target
             if (wanted == null) {
                 state = State.OFF
@@ -170,13 +169,14 @@ object VideoLink {
                 width = 0
                 height = 0
             }
-            if (streamed) RemoteLog.log("VIDEO", "ended reason=\"${lastError ?: "requested"}\"")
+            if (streamed) RemoteLog.log("VIDEO", "ended $label reason=\"${lastError ?: "requested"}\"")
 
             if (target != null) {
                 state = State.CONNECTING
                 lock.withLock { wake.await(RECONNECT_DELAY_MS, TimeUnit.MILLISECONDS) }
             }
         }
+        state = State.OFF
     }
 
     /** Returns whether pictures were being shown before the stream ended. */
@@ -185,7 +185,7 @@ object VideoLink {
         val connection = Socket()
         try {
             connection.tcpNoDelay = true
-            connection.connect(InetSocketAddress(wanted.endpoint.host, wanted.endpoint.port), CONNECT_TIMEOUT_MS)
+            connection.connect(InetSocketAddress(endpoint.host, endpoint.port), CONNECT_TIMEOUT_MS)
             connection.soTimeout = SILENCE_LIMIT_MS
             socket = connection
             connection.getOutputStream()
@@ -210,7 +210,7 @@ object VideoLink {
                         state = State.STREAMING
                         RemoteLog.log(
                             "VIDEO",
-                            "started from=${wanted.endpoint} monitor=${shownMonitor + 1}/${monitors.size} " +
+                            "started $label from=$endpoint monitor=${shownMonitor + 1}/${monitors.size} " +
                                 "decoder=\"${decoder.name}\"",
                         )
                     }
@@ -249,7 +249,7 @@ object VideoLink {
                     val received = bytes.get() - reportBytes
                     RemoteLog.log(
                         "VIDEO",
-                        "size=${width}x$height fps=${"%.1f".format(shown / seconds)} " +
+                        "$label size=${width}x$height fps=${"%.1f".format(shown / seconds)} " +
                             "kbps=${"%.0f".format(received * 8 / 1000f / seconds)} " +
                             "dropped_by_decoder=${decoder?.dropped ?: 0}",
                     )
@@ -279,7 +279,7 @@ object VideoLink {
      * network thread, and a thread of its own shows them as soon as they are
      * decoded, so that a still screen does not hold the last picture back.
      */
-    private class Decoder(surface: Surface, parameters: ByteArray) {
+    private inner class Decoder(surface: Surface, parameters: ByteArray) {
         private val codec = MediaCodec.createDecoderByType(MediaFormat.MIMETYPE_VIDEO_AVC)
         val name: String = codec.name
 
@@ -367,7 +367,7 @@ object VideoLink {
             }
             width = pictureWidth
             height = pictureHeight
-            mainThread.post { onSizeChanged?.invoke(pictureWidth, pictureHeight) }
+            mainThread.post { onSizeChanged?.invoke() }
         }
 
         fun release() {
@@ -382,5 +382,17 @@ object VideoLink {
             }
             codec.release()
         }
+    }
+
+    private companion object {
+        const val CONNECT_TIMEOUT_MS = 3_000
+
+        /** The PC sends a keep-alive twice a second when the screen is still. */
+        const val SILENCE_LIMIT_MS = 3_000
+        const val RECONNECT_DELAY_MS = 1_000L
+        const val REPORT_INTERVAL_MS = 5_000L
+
+        /** A picture larger than this means the stream is out of step. */
+        const val MAX_PICTURE_BYTES = 8 * 1024 * 1024
     }
 }

@@ -14,23 +14,21 @@ import kotlin.concurrent.thread
 import kotlin.concurrent.withLock
 
 /**
- * Sends mouse and keyboard input to the receiver over its own TCP connection,
- * so that logging cannot delay it.
+ * Sends mouse and keyboard input to the receiver of one PC over its own TCP
+ * connection, so that logging cannot delay it.
+ *
+ * The connection is kept open from creation until [close], also while the PC
+ * is not the one being controlled. The pings then show that it is still there.
  *
  * Input produced while there is no connection is dropped. Replaying it after a
  * reconnect would move the cursor on the PC on its own.
  */
-object InputLink {
-    private const val PING_INTERVAL_MS = 500L
-    private const val REPLY_TIMEOUT_MS = 2_000
-    private const val CONNECT_TIMEOUT_MS = 3_000
-    private const val RECONNECT_DELAY_MS = 1_000L
-    private const val ROUND_TRIPS_PER_REPORT = 10
+class InputLink(private val label: String, private val endpoint: RemoteLog.Endpoint) {
 
-    enum class State { OFF, CONNECTING, CONNECTED }
+    enum class State { CONNECTING, CONNECTED }
 
     @Volatile
-    var state = State.OFF
+    var state = State.CONNECTING
         private set
 
     @Volatile
@@ -43,7 +41,7 @@ object InputLink {
         private set
 
     @Volatile
-    private var endpoint: RemoteLog.Endpoint? = null
+    private var closed = false
 
     private val lock = ReentrantLock()
     private val wake = lock.newCondition()
@@ -56,18 +54,13 @@ object InputLink {
     @Volatile
     private var pingSentAtNanos = 0L
 
-    fun start() {
-        thread(name = "input-link", isDaemon = true) { run() }
+    init {
+        thread(name = "input-link $label", isDaemon = true) { run() }
     }
 
-    fun connect(target: RemoteLog.Endpoint) {
-        lastError = null
-        endpoint = target
-        lock.withLock { wake.signal() }
-    }
-
-    fun disconnect() {
-        endpoint = null
+    /** Ends the connection for good. The receiver releases what was held through it. */
+    fun close() {
+        closed = true
         lock.withLock { wake.signal() }
     }
 
@@ -80,7 +73,7 @@ object InputLink {
     /** A press of a key that is already down is its auto-repeat and is sent as well. */
     fun key(scanCode: Int, pressed: Boolean) = enqueue { it.key(scanCode, pressed) }
 
-    /** Capture ended or a device went away, so no button or key is held any more. */
+    /** Nothing is held for this PC any more: capture ended, a device went away or another PC took over. */
     fun releaseAll() = enqueue { it.releaseAll() }
 
     private inline fun enqueue(add: (InputQueue) -> Unit) {
@@ -92,24 +85,17 @@ object InputLink {
     }
 
     private fun run() {
-        while (true) {
-            val target = endpoint
-            if (target == null) {
-                state = State.OFF
-                lock.withLock { if (endpoint == null) wake.await(1, TimeUnit.SECONDS) }
-                continue
-            }
-
+        while (!closed) {
             state = State.CONNECTING
             val socket = Socket()
             var connected = false
             try {
                 socket.tcpNoDelay = true
-                socket.connect(InetSocketAddress(target.host, target.port), CONNECT_TIMEOUT_MS)
+                socket.connect(InetSocketAddress(endpoint.host, endpoint.port), CONNECT_TIMEOUT_MS)
                 socket.soTimeout = REPLY_TIMEOUT_MS
                 socket.getOutputStream().write(InputProtocol.handshake())
                 connected = true
-                serve(socket, target)
+                serve(socket)
             } catch (e: IOException) {
                 // The reply reader may already have recorded the real cause.
                 if (lastError == null) lastError = e.message ?: e.javaClass.simpleName
@@ -123,17 +109,15 @@ object InputLink {
                 } catch (_: IOException) {
                 }
                 roundTripMs = -1f
-                if (connected) RemoteLog.log("INPUT", "disconnected reason=\"${lastError ?: "requested"}\"")
+                if (connected) RemoteLog.log("INPUT", "disconnected $label reason=\"${lastError ?: "requested"}\"")
             }
 
-            if (endpoint != null) {
-                state = State.CONNECTING
-                Thread.sleep(RECONNECT_DELAY_MS)
-            }
+            state = State.CONNECTING
+            lock.withLock { if (!closed) wake.await(RECONNECT_DELAY_MS, TimeUnit.MILLISECONDS) }
         }
     }
 
-    private fun serve(socket: Socket, target: RemoteLog.Endpoint) {
+    private fun serve(socket: Socket) {
         val out = socket.getOutputStream()
         lock.withLock {
             queue.clear()
@@ -141,11 +125,11 @@ object InputLink {
         }
         lastError = null
         state = State.CONNECTED
-        RemoteLog.log("INPUT", "connected to=$target")
-        thread(name = "input-link-replies", isDaemon = true) { readReplies(socket) }
+        RemoteLog.log("INPUT", "connected $label to=$endpoint")
+        thread(name = "input-link-replies $label", isDaemon = true) { readReplies(socket) }
 
         var nextPingAt = SystemClock.elapsedRealtime()
-        while (endpoint == target && !socket.isClosed) {
+        while (!closed && !socket.isClosed) {
             val bytes = lock.withLock {
                 val wait = nextPingAt - SystemClock.elapsedRealtime()
                 if (queue.isEmpty && wait > 0) wake.await(wait, TimeUnit.MILLISECONDS)
@@ -184,8 +168,9 @@ object InputLink {
                         "INPUT",
                         String.format(
                             Locale.ROOT,
-                            "round_trip_ms n=%d min=%.1f median=%.1f max=%.1f",
-                            roundTrips.size, roundTrips.first(), roundTrips[roundTrips.size / 2], roundTrips.last(),
+                            "round_trip_ms %s n=%d min=%.1f median=%.1f max=%.1f",
+                            label, roundTrips.size, roundTrips.first(), roundTrips[roundTrips.size / 2],
+                            roundTrips.last(),
                         ),
                     )
                     roundTrips.clear()
@@ -215,5 +200,13 @@ object InputLink {
             if (count < 0) throw EOFException("the PC closed the connection")
             filled += count
         }
+    }
+
+    private companion object {
+        const val PING_INTERVAL_MS = 500L
+        const val REPLY_TIMEOUT_MS = 2_000
+        const val CONNECT_TIMEOUT_MS = 3_000
+        const val RECONNECT_DELAY_MS = 1_000L
+        const val ROUND_TRIPS_PER_REPORT = 10
     }
 }

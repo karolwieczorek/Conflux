@@ -88,6 +88,21 @@ object RemoteLog {
         return Endpoint(host, port)
     }
 
+    /**
+     * Accepts one or more addresses separated by spaces, commas or semicolons.
+     * Returns null when there is none or one of them is not an address. An
+     * address given twice is kept once.
+     */
+    fun parseEndpoints(text: String): List<Endpoint>? {
+        val result = ArrayList<Endpoint>()
+        for (part in text.split(' ', ',', ';', '\t', '\n')) {
+            if (part.isBlank()) continue
+            val endpoint = parseEndpoint(part) ?: return null
+            if (endpoint !in result) result += endpoint
+        }
+        return result.ifEmpty { null }
+    }
+
     fun connect(target: Endpoint) {
         nextAttemptAt = 0L
         lastError = null
