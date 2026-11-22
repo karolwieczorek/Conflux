@@ -2,11 +2,11 @@
 
 Conflux is a VR work environment that brings several computers together in one space. The name refers to several streams merging into one.
 
-The project is at the concept stage. We start by checking which events from a physical mouse an app on an Android smartphone can receive. Based on that we will build an MVP in which that mouse controls the desktop of one Windows computer.
+The way there leads through an Android phone. The phone and one Windows PC are enough to build and measure input and image, and what works on the phone then moves to the headset. Along the way the phone app is useful by itself, as a remote for the PC.
 
 ## Target work environment
 
-The user works in a Quest 3 headset with a keyboard and mouse connected to the headset over USB. The computers can be in another room.
+The user works in a Quest 3 headset with a keyboard and mouse. The computers can be in another room.
 
 The monitors of several computers are visible in the VR space at the same time:
 
@@ -18,24 +18,20 @@ As a starting point for testing we assume about 30–60 FPS for the desktop stre
 
 The main work area has a fixed position in space. When the active PC changes, the user can keep looking at the same place. A handle below the window, modelled on the Quest interface, lets the user reposition the screens. Previews of the other computers can be placed around the space, and the way screens are anchored can be a setting.
 
-## First MVP: Android → Windows mouse
+## The phone as a remote
 
-The MVP covers one Android smartphone, a physical mouse connected to the phone and one Windows computer. For testing it is enough to watch a monitor connected to the PC. The smartphone allows short iterations before the solution moves to the Quest.
+The Android app connects a phone to one Windows PC. It has two parts that work independently of each other:
 
-The MVP covers the following behaviour.
+- **Remote input.** A physical mouse and keyboard connected to the phone control the PC. This works today.
+- **Remote image.** The app shows the screen of the PC. This is the next stage.
 
-- Forwarding relative mouse movement. The edges of the phone screen do not limit the movement of the PC cursor.
-- Left and right buttons, holding, dragging and scrolling.
-- Turning mouse capture on and off, with a way back to operating the phone.
-- Releasing buttons on the PC when the connection is lost or capture ends.
+Used together they make the phone a remote desktop. Input alone makes it a bridge for a mouse and keyboard, for example while the image is watched in the headset through another program. Image alone makes it a second view of the PC.
 
-Mouse support gives the first useful way to work with the desktop, with the on-screen keyboard available for typing. A physical keyboard is the next stage.
-
-Image streaming, ALVR integration, the Quest client and support for several computers are later stages. The first MVP tests only the mouse input path.
+The same two parts are what the headset needs, so each is built and measured on the phone first.
 
 ## Project base and inspirations
 
-We plan to base the Quest version on a fork of ALVR. [ALVR repository](https://github.com/alvr-org/ALVR)
+ALVR is the candidate base for the Quest client. Whether it becomes the base or a source of parts is decided when the image is compared in the headset. [ALVR repository](https://github.com/alvr-org/ALVR)
 
 Desktop+ is used for testing and as a source of inspiration. An earlier attempt with ALVR, SteamVR and Desktop+ displayed the monitors in VR, but the mouse and keyboard connected to the Quest did not control the desktop. [Desktop+ repository](https://github.com/elvissteinjr/DesktopPlus)
 
@@ -43,6 +39,9 @@ The project grew out of the need to replace Virtual Desktop, which suffered from
 
 ## Status and next steps
 
-Implementation starts with a test app for Android, whose project is in the [android](android/README.md) folder. Logs from the app are received by the receiver in the [receiver](receiver/README.md) folder. The first experiment is done, and its results are in [docs/stage-1-results.md](docs/stage-1-results.md). Stages 2 and 3 are in progress: the app sends mouse and keyboard input to the receiver in the format described in [docs/input-protocol.md](docs/input-protocol.md).
+The Android app is in the [android](android/README.md) folder and the Windows side in the [receiver](receiver/README.md) folder.
+
+- Mouse and keyboard input from the phone controls the PC, including system shortcuts. The format is described in [docs/input-protocol.md](docs/input-protocol.md), and the results of the first experiment are in [docs/stage-1-results.md](docs/stage-1-results.md).
+- The image of the PC on the phone is next.
 
 The order of work and the completion criteria for each stage are described in [ROADMAP.md](ROADMAP.md).

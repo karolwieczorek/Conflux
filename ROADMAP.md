@@ -1,8 +1,10 @@
 # Conflux roadmap
 
-The first experiment is about capturing the mouse on a smartphone. The PC only receives logs in it. Controlling the Windows desktop starts in stage 2.
-
 The goal of the project is described in [README.md](README.md).
+
+The work reaches the headset by way of an Android phone. Stages 1 to 4 build input and image between a phone and one PC, where each step is quick to try. Stage 5 brings them to the Quest 3, and stages 6 and 7 turn that into the work environment.
+
+In stage 1 the PC only receives logs. Controlling the Windows desktop starts in stage 2.
 
 ## 1. Mouse capture on Android
 
@@ -64,19 +66,45 @@ Keys travel over the input connection of stage 2 as physical keys, as described 
 
 In the first test, on a Xiaomi phone with Android 15, every key of the keyboard reached the app except the Windows key, and Android handled Windows+Tab and Alt+Tab itself. An activity cannot get these, but an accessibility service receives key events before the system does. The app therefore contains one, which the user has to turn on in the accessibility settings. With it on, the Windows key, Windows+Tab and Alt+Tab reached the PC and worked there.
 
-## 4. Quest 3 and ALVR integration
+## 4. PC screen on Android
 
-**Goal:** use the proven input handling during a VR session.
+**Goal:** show the screen of the PC in the Android app. The app then works as a remote desktop, and the image path is proven on the phone before it moves to the Quest.
 
-- [ ] Verify capturing a physical USB mouse and keyboard on the Quest 3 while the VR client is running.
-- [ ] Analyse the integration points on the ALVR client and server sides.
-- [ ] Integrate sending and reproducing input with ALVR based on the test results.
+The image and the input are independent of each other. The app can send input only, show the image only, or do both.
+
+- [ ] Capture one monitor on Windows together with the mouse cursor.
+- [ ] Encode it with a hardware encoder and send it over its own connection.
+- [ ] Decode it in the app and display it fitted to the screen of the phone.
+- [ ] Let the image and the input be turned on and off independently.
+- [ ] Capture and encode nothing on the PC while no image is requested, so that using the app for input alone costs nothing.
+- [ ] Choose the monitor when the PC has more than one.
+- [ ] Recover from a lost connection and from a change of the monitor's resolution.
+- [ ] Measure the delay from a mouse movement to its appearance on the phone, the legibility of text and the bandwidth used.
+
+**Done when:** the PC can be operated from the phone alone with its mouse and keyboard, text in the image is legible enough to work with, and each of the three modes works: input only, image only, and both.
+
+The capture method, the encoder, the codec and the transport are chosen from measurements. They depend on the graphics card of the PC.
+
+From this stage on the receiver also sends, and the app is more than a probe. Their names are to be reviewed here.
+
+## 5. Quest 3: image and input in the headset
+
+**Goal:** bring what works on the phone to the Quest 3, with the PC screen as a flat screen in VR.
+
+- [ ] Display the stream of stage 4 as a flat screen in VR and compare its legibility and delay with Virtual Desktop.
+- [ ] Decide the role of ALVR: the base of the Quest client, or a source of parts for a client of our own.
+- [ ] Check that input sent through the phone works alongside the VR session.
+- [ ] Verify capturing a physical USB mouse and keyboard on the Quest 3 while the VR client is running, including system shortcuts.
 - [ ] Ensure capture, input release and connection recovery in a VR session.
 - [ ] Check operation without VR controllers when the PC is in another room.
 
-**Done when:** the mouse and keyboard connected to the Quest can operate the Windows desktop during an ALVR session, without reaching for the computer.
+**Done when:** the Windows desktop can be seen and operated in the headset with a mouse and keyboard, without reaching for the computer and without Virtual Desktop.
 
-## 5. Comfortable work with one PC in VR
+The input can come from a mouse and keyboard connected to the Quest, or stay with the phone as a bridge. Which it is depends on what the Quest allows an app to capture.
+
+The existing ALVR + SteamVR + Desktop+ setup is the reference point for tests. ALVR streams frames rendered for VR, in which a desktop is sampled twice and text loses sharpness, so a stream of the monitor itself may suit desktops better. The comparison in this stage decides.
+
+## 6. Comfortable work with one PC in VR
 
 **Goal:** get a stable environment for daily work before adding more computers.
 
@@ -84,13 +112,11 @@ In the first test, on a Xiaomi phone with Android 15, every key of the keyboard 
 - [ ] Keep the monitors in place regardless of head movement.
 - [ ] Allow screens to be moved by a handle below the window, modelling the interaction on the Quest interface.
 - [ ] Give access to the work screens without having to keep restoring an interface that disappears.
-- [ ] Check image legibility, input latency and stability during longer work.
+- [ ] Check stability and comfort during longer work.
 
 **Done when:** it is possible to work comfortably on the monitors of one PC, operate them with the mouse and keyboard and change their position.
 
-The final way of displaying desktops and the dependency on SteamVR remain to be decided. The existing ALVR + SteamVR + Desktop+ setup is the reference point for tests.
-
-## 6. Multiple PCs and quick switching
+## 7. Multiple PCs and quick switching
 
 **Goal:** combine several computers into one work environment.
 
@@ -110,10 +136,13 @@ For measurements we assume about 30–60 FPS for the desktop stream of the activ
 
 ## Open decisions
 
-- Whether TCP stays the transport for input once round-trip times on Wi-Fi are measured, and how a connection to the chosen PC is set up.
-- Reusing the prototype code in the Quest client and the ALVR integration.
-- How desktops are captured and displayed in the final implementation.
+- The capture method, encoder, codec and transport of the image. Stage 4 decides.
+- The role of ALVR in the Quest client. Stage 5 decides.
+- Whether input in the headset comes from devices connected to the Quest or stays with the phone as a bridge. Stage 5 decides.
+- How a connection to the chosen PC is set up, beyond typing its address by hand.
 - The gesture or action that switches the active PC and how the layout of its monitors behaves.
 - The target quality parameters, the number of simultaneous computers and how screens are anchored.
 
-We make each decision in the stage that provides the data needed to assess it. The technology stack of the first stages is settled: Kotlin for the Android app and Rust with egui for the Windows receiver. The next task is the Android → Windows mouse MVP.
+We make each decision in the stage that provides the data needed to assess it. Settled so far: Kotlin for the Android app, Rust with egui for the Windows side, and TCP for input, whose round trip measured 4 to 7 ms while the mouse was moving.
+
+The next task is the PC screen on Android. Stages 2 and 3 work and each has a few open edge cases, listed above.
