@@ -51,8 +51,11 @@ Capturing and encoding are done by ffmpeg, which the receiver starts for as long
 
 The default encoder is NVENC, for NVIDIA graphics cards. On other hardware start the receiver with another H.264 encoder of ffmpeg, for example `--video-encoder h264_qsv` for Intel, `h264_amf` for AMD or `h264_mf` for whatever Windows offers. Only NVENC and `h264_mf` have been tried.
 
+NVENC needs an NVIDIA driver that is recent enough for the ffmpeg in use. With an older driver the image does not start, and ffmpeg reports that the driver does not support the required NVENC API version and names the oldest driver that does. This was met on a cloud PC with ffmpeg 9. There are two ways out: update the driver, or start the receiver with another encoder, for example `--video-encoder h264_mf`.
+
 Limitations:
 
+- The receiver does not try another encoder by itself when the chosen one cannot start. It reports the error of ffmpeg to the app and in its window.
 - The secure desktop of the UAC prompt and the lock screen are not captured.
 - Protected video shows up black.
 
