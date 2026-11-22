@@ -42,14 +42,14 @@ class MainActivity : Activity(), InputManager.InputDeviceListener {
     private lateinit var statusView: TextView
     private lateinit var root: FrameLayout
     private lateinit var controls: View
+    private lateinit var connections: View
+    private lateinit var connectionsList: LinearLayout
     private lateinit var imageLayer: FrameLayout
     private lateinit var screenButton: Button
     private lateinit var monitorButton: Button
-    private lateinit var menuButton: Button
     private lateinit var switchButton: Button
     private lateinit var captureButton: Button
     private lateinit var addressField: EditText
-    private lateinit var connectButton: Button
     private lateinit var eventLog: TextView
     private lateinit var shortcutButton: Button
 
@@ -80,6 +80,17 @@ class MainActivity : Activity(), InputManager.InputDeviceListener {
     private val imageSurfaces = HashMap<Pc, Surface>()
     private val imageRates = HashMap<Pc, ImageRate>()
 
+    /**
+     * What lies over the image: nothing, the controls or the connections.
+     * Without the image there is nothing to uncover, so one of the two stays.
+     */
+    private enum class Panel { NONE, CONTROLS, CONNECTIONS }
+
+    private var panel = Panel.CONTROLS
+
+    /** The status text of every joined PC in the connections panel. */
+    private val connectionRows = HashMap<Pc, TextView>()
+
     /** What a PC sent up to the last look, and the rates that follow from it. */
     private class ImageRate {
         var pictures = 0L
@@ -101,9 +112,13 @@ class MainActivity : Activity(), InputManager.InputDeviceListener {
         inputManager = getSystemService(InputManager::class.java)
         setContentView(buildUi())
         Pcs.onSwitched = { onPcSwitched() }
-        rebuildImageViews()
+        Pcs.onChanged = { onPcsChanged() }
+        syncImageViews()
+        rebuildConnections()
         val prefs = getSharedPreferences(ProbeApp.PREFS, MODE_PRIVATE)
         if (prefs.getBoolean(ProbeApp.KEY_IMAGE_ENABLED, false)) setImageEnabled(true)
+        // With no PC the first thing to do is to join one.
+        if (Pcs.list.isEmpty()) showPanel(Panel.CONNECTIONS)
 
         // A mouse right-click arrives as "back" when the pointer is not captured.
         // Ignoring it keeps the app open, so the event can be observed.
@@ -146,6 +161,7 @@ class MainActivity : Activity(), InputManager.InputDeviceListener {
         super.onDestroy()
         inputManager.unregisterInputDeviceListener(this)
         Pcs.onSwitched = null
+        Pcs.onChanged = null
         for (pc in Pcs.list) {
             pc.video.onSizeChanged = null
             pc.video.hide()
@@ -312,35 +328,39 @@ class MainActivity : Activity(), InputManager.InputDeviceListener {
 
     // --- Connections to the PCs --------------------------------------------
 
-    private fun toggleConnection() {
-        val prefs = getSharedPreferences(ProbeApp.PREFS, MODE_PRIVATE)
-        if (Pcs.list.isNotEmpty()) {
-            Pcs.disconnect()
-            rebuildImageViews()
-            prefs.edit().putBoolean(ProbeApp.KEY_LOG_ENABLED, false).apply()
-            return
-        }
+    /** Joins the PCs whose addresses are in the address field. */
+    private fun joinFromField() {
         val targets = RemoteLog.parseEndpoints(addressField.text.toString())
         if (targets == null) {
-            addressField.error = "Enter each address as host or host:port, with spaces between them"
+            addressField.error = "Enter an address as host or host:port"
             return
         }
-        prefs.edit()
-            .putString(ProbeApp.KEY_LOG_TARGET, targets.joinToString(" "))
-            .putBoolean(ProbeApp.KEY_LOG_ENABLED, true)
-            .apply()
+        addressField.text.clear()
         hideKeyboard()
-        Pcs.connect(targets)
-        rebuildImageViews()
+        for (target in targets) Pcs.join(target)
+    }
+
+    /** A PC was joined or left, or the history changed. */
+    private fun onPcsChanged() {
+        syncImageViews()
+        rebuildConnections()
+        render()
     }
 
     /** The active PC changed, by touch or by key. */
     private fun onPcSwitched() {
-        showOnScreen("SWITCH", "active PC ${Pcs.active?.number} of ${Pcs.list.size}")
+        showOnScreen("SWITCH", "active PC ${Pcs.active?.number}")
         layoutImages()
         orderImages()
+        rebuildConnections()
         render()
     }
+
+    private fun pcStatus(pc: Pc): String =
+        // The marked PC is the active one: it gets the input.
+        (if (pc === Pcs.active) "> " else "  ") + "PC ${pc.number}  ${pc.endpoint}\n" +
+            "    input: ${inputStatus(pc)}\n" +
+            "    image: ${imageStatus(pc)}"
 
     private fun inputStatus(pc: Pc): String = when (pc.input.state) {
         InputLink.State.CONNECTING -> "connecting" + (pc.input.lastError?.let { " ($it)" } ?: "")
@@ -466,17 +486,13 @@ class MainActivity : Activity(), InputManager.InputDeviceListener {
             append("System shortcuts: ")
             append(if (KeyCaptureService.running) "sent to the PC" else "handled by the phone")
             append('\n')
-            if (Pcs.list.isEmpty()) append("PCs: not connected\n")
-            for (pc in Pcs.list) {
-                // The marked PC is the active one: it gets the input.
-                append(if (pc === active) "> " else "  ")
-                append("PC ").append(pc.number).append("  ").append(pc.endpoint).append('\n')
-                append("    input: ").append(inputStatus(pc)).append('\n')
-                append("    image: ").append(imageStatus(pc)).append('\n')
-            }
+            if (Pcs.list.isEmpty()) append("PCs: none joined\n")
+            for (pc in Pcs.list) append(pcStatus(pc)).append('\n')
             append("Logs: ").append(logStatus())
         }
-        connectButton.text = if (Pcs.list.isNotEmpty()) "Disconnect" else "Connect"
+        if (panel == Panel.CONNECTIONS) {
+            for ((pc, view) in connectionRows) view.text = pcStatus(pc)
+        }
         screenButton.text = if (imageEnabled) "Hide PC screen" else "Show PC screen"
         val monitors = active?.video?.monitors.orEmpty()
         val shownIndex = active?.video?.shownMonitor ?: 0
@@ -487,7 +503,7 @@ class MainActivity : Activity(), InputManager.InputDeviceListener {
                 "(${shown.width}x${shown.height}): show the next one"
         }
         switchButton.visibility = if (Pcs.list.size > 1) View.VISIBLE else View.GONE
-        if (active != null) switchButton.text = "PC ${active.number} of ${Pcs.list.size}: switch"
+        if (active != null) switchButton.text = "PC ${active.number}: switch"
         shortcutButton.visibility = if (KeyCaptureService.running) View.GONE else View.VISIBLE
         if (recentDirty) {
             eventLog.text = recentLines.joinToString("\n")
@@ -532,7 +548,7 @@ class MainActivity : Activity(), InputManager.InputDeviceListener {
             setPadding(pad, pad, pad, pad)
         }
 
-        // Holds one view per PC, which rebuildImageViews puts there.
+        // Holds one view per PC, which syncImageViews puts there.
         imageLayer = FrameLayout(this).apply { visibility = View.GONE }
 
         // Buttons stay unfocusable so that focus, and with it the captured events,
@@ -562,27 +578,6 @@ class MainActivity : Activity(), InputManager.InputDeviceListener {
             addView(clearButton, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
         }
 
-        val prefs = getSharedPreferences(ProbeApp.PREFS, MODE_PRIVATE)
-        addressField = EditText(this).apply {
-            hint = "PC addresses with spaces between, e.g. 192.168.1.10 192.168.1.11:${RemoteLog.DEFAULT_PORT}"
-            // Not the URI keyboard, which makes a space hard to reach.
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
-            setSingleLine()
-            textSize = 14f
-            setText(prefs.getString(ProbeApp.KEY_LOG_TARGET, ""))
-        }
-        connectButton = Button(this).apply {
-            text = "Connect"
-            isAllCaps = false
-            isFocusable = false
-            setOnClickListener { toggleConnection() }
-        }
-        val networkRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            addView(addressField, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
-            addView(connectButton, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
-        }
-
         // Shown only while the image is on and the PC has more than one monitor.
         monitorButton = Button(this).apply {
             isAllCaps = false
@@ -609,28 +604,72 @@ class MainActivity : Activity(), InputManager.InputDeviceListener {
             addView(eventLog)
         }
 
+        // The panels end above the buttons that stay on top.
+        val navHeight = dp(NAV_HEIGHT_DP)
         controls = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(pad, pad, pad, pad)
+            setPadding(pad, pad, pad, navHeight)
             addView(statusView, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
             addView(captureRow, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-            addView(networkRow, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
             addView(monitorButton, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
             addView(shortcutButton, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
             addView(logScroll, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
         }
 
-        // Always on top while the image is shown, so that the controls can be
-        // brought back by touch after they were hidden.
-        menuButton = Button(this).apply {
+        // The connections panel: a field to join a new PC, the joined PCs and
+        // the history. rebuildConnections fills the list.
+        addressField = EditText(this).apply {
+            hint = "New PC, e.g. 192.168.1.10 or 192.168.1.10:${RemoteLog.DEFAULT_PORT}"
+            // Not the URI keyboard, which makes a space hard to reach.
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+            setSingleLine()
+            textSize = 14f
+        }
+        val joinButton = Button(this).apply {
+            text = "Join"
+            isAllCaps = false
+            isFocusable = false
+            setOnClickListener { joinFromField() }
+        }
+        val joinRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            addView(addressField, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+            addView(joinButton, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
+        }
+        connectionsList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val connectionsScroll = ScrollView(this).apply {
+            isFocusable = false
+            addView(connectionsList)
+        }
+        connections = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            visibility = View.GONE
+            setPadding(pad, pad, pad, navHeight)
+            addView(joinRow, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+            addView(connectionsScroll, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+        }
+
+        // Always on top, so that a panel can be brought back by touch after
+        // the image took the window. Touching the button of the panel that is
+        // shown puts it away.
+        val connectionsButton = Button(this).apply {
+            text = "Connections"
+            isAllCaps = false
+            isFocusable = false
+            alpha = 0.7f
+            setOnClickListener { showPanel(if (panel == Panel.CONNECTIONS) Panel.NONE else Panel.CONNECTIONS) }
+        }
+        val controlsButton = Button(this).apply {
             text = "Controls"
             isAllCaps = false
             isFocusable = false
-            visibility = View.GONE
             alpha = 0.7f
-            setOnClickListener {
-                controls.visibility = if (controls.visibility == View.VISIBLE) View.GONE else View.VISIBLE
-            }
+            setOnClickListener { showPanel(if (panel == Panel.CONTROLS) Panel.NONE else Panel.CONTROLS) }
+        }
+        val panelButtons = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            addView(connectionsButton, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
+            addView(controlsButton, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
         }
 
         // Always on top as well, so that the PC can be switched by touch while
@@ -644,20 +683,91 @@ class MainActivity : Activity(), InputManager.InputDeviceListener {
         }
 
         // From the bottom up: the images, the transparent capture target, the
-        // controls and the buttons that stay on top. The padding from
+        // two panels and the buttons that stay on top. The padding from
         // fitsSystemWindows replaces a view's own padding, hence the wrapper.
         root = FrameLayout(this).apply {
             fitsSystemWindows = true
             addView(imageLayer, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
             addView(captureView, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
             addView(controls, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
-            addView(menuButton, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.BOTTOM or Gravity.END))
+            addView(connections, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+            addView(panelButtons, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.BOTTOM or Gravity.END))
             addView(switchButton, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.BOTTOM or Gravity.START))
             addOnLayoutChangeListener { _, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom ->
                 if (right - left != oldRight - oldLeft || bottom - top != oldBottom - oldTop) layoutImages()
             }
         }
         return root
+    }
+
+    // --- Panels ------------------------------------------------------------
+
+    private fun showPanel(wanted: Panel) {
+        panel = if (wanted == Panel.NONE && !imageEnabled) Panel.CONTROLS else wanted
+        controls.visibility = if (panel == Panel.CONTROLS) View.VISIBLE else View.GONE
+        connections.visibility = if (panel == Panel.CONNECTIONS) View.VISIBLE else View.GONE
+        // The address field must not keep the focus, or the keyboard, behind a hidden panel.
+        if (panel != Panel.CONNECTIONS) hideKeyboard()
+        render()
+    }
+
+    /**
+     * Fills the connections panel: the joined PCs, then the addresses of the
+     * history that are not joined now. Called when either of them or the
+     * active PC changed. The status texts are kept up to date by render.
+     */
+    private fun rebuildConnections() {
+        connectionsList.removeAllViews()
+        connectionRows.clear()
+
+        connectionsList.addView(listHeading("Joined"))
+        if (Pcs.list.isEmpty()) connectionsList.addView(listText("No PC. Join one from the history, or enter its address above."))
+        for (pc in Pcs.list) {
+            val status = listText(pcStatus(pc))
+            connectionRows[pc] = status
+            val row = listRow(status)
+            // The active PC is the one being controlled already.
+            if (pc !== Pcs.active) row.addView(listButton("Control") { Pcs.switchTo(pc, "touch") })
+            row.addView(listButton("Leave") { Pcs.leave(pc) })
+            connectionsList.addView(row)
+        }
+
+        val past = Pcs.history.filter { endpoint -> Pcs.list.none { it.endpoint == endpoint } }
+        connectionsList.addView(listHeading("History"))
+        if (past.isEmpty()) connectionsList.addView(listText("No other address yet."))
+        for (endpoint in past) {
+            val row = listRow(listText(endpoint.toString()))
+            row.addView(listButton("Join") { Pcs.join(endpoint) })
+            row.addView(listButton("Forget") { Pcs.forget(endpoint) })
+            connectionsList.addView(row)
+        }
+    }
+
+    private fun listHeading(text: String) = TextView(this).apply {
+        this.text = text
+        textSize = 15f
+        typeface = Typeface.DEFAULT_BOLD
+        setPadding(0, dp(12), 0, dp(4))
+    }
+
+    private fun listText(text: String) = TextView(this).apply {
+        this.text = text
+        typeface = Typeface.MONOSPACE
+        textSize = 13f
+    }
+
+    /** A row of the list: [text] takes the room the buttons added later leave. */
+    private fun listRow(text: TextView) = LinearLayout(this).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+        addView(text, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+    }
+
+    private fun listButton(text: String, onClick: () -> Unit) = Button(this).apply {
+        this.text = text
+        isAllCaps = false
+        isFocusable = false
+        setOnClickListener { onClick() }
     }
 
     // --- Image of the PC ---------------------------------------------------
@@ -670,29 +780,35 @@ class MainActivity : Activity(), InputManager.InputDeviceListener {
         event("UI", "image ${if (enabled) "on" else "off"}")
         // Showing the views creates their surfaces, which starts the streams.
         imageLayer.visibility = if (enabled) View.VISIBLE else View.GONE
-        menuButton.visibility = if (enabled) View.VISIBLE else View.GONE
-        // Over the image the controls are see-through, and they step aside at
+        // Over the image the panels are see-through, and they step aside at
         // first so that the screen of the PC is what appears.
-        controls.setBackgroundColor(if (enabled) 0xD0101418.toInt() else 0)
-        controls.visibility = if (enabled) View.GONE else View.VISIBLE
+        val background = if (enabled) 0xD0101418.toInt() else 0
+        controls.setBackgroundColor(background)
+        connections.setBackgroundColor(background)
+        showPanel(if (enabled) Panel.NONE else panel)
         updateImages()
     }
 
     /**
-     * Gives every PC a view for its image, in place of the views there were.
-     * Called when the list of PCs changed.
+     * Gives every joined PC a view for its image and removes the views of the
+     * PCs that were left. The views of the PCs that stay are not touched, so
+     * their streams go on. Called when the list of PCs changed.
      *
      * A TextureView keeps the last picture it got and can be resized and
      * stacked like any view. That is what lets the image of every PC stay on
      * while the PCs swap places.
      */
-    private fun rebuildImageViews() {
-        // Removing a view destroys its surface, and its listener drops it.
-        imageLayer.removeAllViews()
-        imageViews.clear()
-        imageSurfaces.clear()
-        imageRates.clear()
+    private fun syncImageViews() {
+        for (pc in imageViews.keys.filter { it !in Pcs.list }) {
+            // Removing the view destroys its surface. Its listener drops the
+            // surface if it is told at once, and otherwise this does.
+            imageLayer.removeView(imageViews.remove(pc))
+            imageSurfaces.remove(pc)?.release()
+            imageRates.remove(pc)
+            pc.video.onSizeChanged = null
+        }
         for (pc in Pcs.list) {
+            if (pc in imageViews) continue
             val view = TextureView(this)
             view.surfaceTextureListener = object : TextureView.SurfaceTextureListener {
                 override fun onSurfaceTextureAvailable(texture: SurfaceTexture, width: Int, height: Int) {
@@ -814,5 +930,8 @@ class MainActivity : Activity(), InputManager.InputDeviceListener {
 
         /** The window is this many times as wide as a preview. */
         const val PREVIEW_FRACTION = 4
+
+        /** Room at the bottom of a panel for the buttons that stay on top. */
+        const val NAV_HEIGHT_DP = 56
     }
 }

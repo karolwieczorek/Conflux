@@ -18,33 +18,47 @@ Tool versions: Android Gradle Plugin 9.5.2 with built-in Kotlin support, Gradle 
 
 ## Usage
 
+The app has three views: the screen of the PC, and two panels that lie over it, the controls and the connections. Two buttons at the bottom of the window, **Connections** and **Controls**, bring a panel up, and touching the button of the panel that is shown puts it away. While the image is off there is nothing behind the panels, so one of them stays.
+
+### Controls
+
 - **Capture input** turns pointer capture on. From then on the mouse and the keyboard control the PC instead of the phone. The button is operated by touch, and the input is released the same way.
-- **Show PC screen** shows the image of the PC behind the controls and hides the controls. **Controls**, at the bottom of the screen, brings them back. The image is independent of the input: either can be on without the other.
-- **Monitor 1 of 2: show the next one** appears while the image is on and the PC has more than one monitor. It moves on to the next monitor, and the choice is remembered.
-- **PC 1 of 2: switch** appears while more than one PC is connected. It makes the next PC the active one. It stays on top of the image, in the bottom corner.
+- **Show PC screen** shows the image of the PC and puts the panels away. The image is independent of the input: either can be on without the other.
+- **Monitor 1 of 2: show the next one** appears while the image is on and the active PC has more than one monitor. It moves on to the next monitor, and the choice is remembered.
 - **Clear** resets the counters and the event list on the screen.
-- **Connect** opens the connections to the addresses entered, each as `host` or `host:port`, with spaces between them. The default port is 47800. The addresses are remembered, and the connections resume when the app is started again.
 
 A further button opens the accessibility settings of the phone. It is shown only while Conflux key capture is off, which the section on system shortcuts explains.
 
-The top panel shows the capture state, the connected mice, the sum of relative movement, the number of events and samples, the pressed buttons and the sum of scrolling. Below that it lists the PCs, each with the state of its input connection, the round trip of the last ping and the state of its image. The active PC is marked with `>`. The last line is the state of the log connection. The list below holds the last 200 events, newest first. Movement does not go to the list, only to the counters and the logs.
+### Connections
+
+- **Join**, next to the address field, connects to the PC at the address entered as `host` or `host:port`. The default port is 47800. The PCs that are joined stay as they are.
+- **Joined** lists the PCs the app is connected to, each with the state of its input connection, the round trip of the last ping and the state of its image. **Leave** ends the connections to that PC only. **Control** makes it the active PC.- **History** lists every address that was joined before and is not joined now. **Join** connects to it again without typing, and **Forget** removes it from the list.
+
+The joined PCs are remembered, and the app joins them again when it is started.
+
+**PC 1: switch**, in the other bottom corner, appears while more than one PC is joined. It names the active PC and makes the next one active.
+
+### Status
+
+The top of the controls shows the capture state, the connected mice, the sum of relative movement, the number of events and samples, the pressed buttons and the sum of scrolling. Below that it lists the PCs, each with the state of its input connection, the round trip of the last ping and the state of its image. The active PC is marked with `>`. The last line is the state of the log connection. The list below holds the last 200 events, newest first. Movement does not go to the list, only to the counters and the logs.
 
 The back gesture and button are ignored, because the right button of an uncaptured mouse reaches the app as "back". Close the app with the home button.
 
 ## Several PCs
 
-The app connects to every address entered, and the connections to all of the PCs stay open. One PC is the active one. It receives the input, and its image fills the window. The image of every other PC is a small preview at the top.
+The connections to all joined PCs stay open. Joining or leaving one PC does not touch the connections to the others. One PC is the active one. It receives the input, and its image fills the window. The image of every other PC is a small preview at the top.
 
-A switch makes the next PC the active one, and after the last the first. It closes and opens no connection: the input goes to the other PC from then on, and the images swap places. There are two ways to switch:
+A switch makes another PC the active one. It closes and opens no connection: the input goes to the other PC from then on, and the images swap places. There are three ways to switch:
 
-- the **PC 1 of 2: switch** button, by touch,
-- the Scroll Lock key, while input is captured.
+- the **PC 1: switch** button, by touch, which moves on to the next PC and after the last to the first,
+- the Scroll Lock key, while input is captured, which does the same,
+- **Control** next to a PC in the connections panel.
 
-With more than one PC connected, Scroll Lock is used up by the switch and reaches no PC. With one PC it goes to the PC like any other key.
+With more than one PC joined, Scroll Lock is used up by the switch and reaches no PC. With one PC it goes to the PC like any other key.
 
 At a switch the PC that is left is told to release all buttons and keys. A key that is held during the switch does not reach the new PC until it is pressed again.
 
-The logs go to the first PC of the list. The monitor shown is remembered for each PC.
+A PC keeps its number for as long as it is joined, and a PC that joins gets the lowest number that is free. The logs go to the joined PC with the lowest number. The monitor shown is remembered for each PC.
 
 This has been built but not yet tried with two PCs.
 
@@ -88,7 +102,7 @@ seq    wall clock [ms]    time since boot [µs]    tag    message
 | `KEY` | Key event, with `forwarded` saying whether it was sent to the PC and `via` saying whether the accessibility service or the activity received it. A key that types a character is logged as `(character)` without its code, so that typed text never reaches a log |
 | `KEYSERVICE` | The accessibility service was turned on or off |
 | `VIDEO` | Start and end of the image stream of a PC, and every five seconds its size, pictures per second and bit rate |
-| `PCS` | The addresses the app connects to, and the end of those connections |
+| `PCS` | A PC was joined or left |
 | `SWITCH` | A switch of the active PC: from which to which, whether by key or by touch, and the state of the new PC's connections at that moment |
 | `BACK` | The "back" action was invoked |
 | `FOCUS` | Window focus change |

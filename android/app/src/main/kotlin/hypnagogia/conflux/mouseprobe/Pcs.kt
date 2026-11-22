@@ -12,74 +12,119 @@ class Pc(val number: Int, val endpoint: RemoteLog.Endpoint, monitor: Int) {
 }
 
 /**
- * The PCs the phone is connected to.
+ * The PCs the phone is connected to, and the ones it was connected to before.
  *
- * The connections to all of them stay open. Exactly one PC is active: it
- * receives the input, and its image is the large one. A switch changes which
- * one that is and closes and opens no connection.
+ * A PC is joined and left by itself, without touching the connections to the
+ * others. The connections to all joined PCs stay open. Exactly one of them is
+ * active: it receives the input, and its image is the large one. A switch
+ * changes which one that is and closes and opens no connection.
  *
  * Used from the main thread only.
  */
 object Pcs {
     private const val KEY_ACTIVE = "active_pc"
+    private const val KEY_JOINED = "joined_pcs"
+    private const val KEY_HISTORY = "pc_history"
+
+    // Before the history existed, one field held the addresses and a flag
+    // said whether they were connected.
+    private const val KEY_OLD_ADDRESSES = "log_target"
+    private const val KEY_OLD_CONNECTED = "log_enabled"
+
+    private const val HISTORY_LIMIT = 20
 
     private lateinit var prefs: SharedPreferences
 
+    /** The joined PCs, ordered by their number. */
     var list: List<Pc> = emptyList()
         private set
 
-    private var activeIndex = 0
+    /** Every address that was joined and not forgotten, the latest first. */
+    var history: List<RemoteLog.Endpoint> = emptyList()
+        private set
 
-    val active: Pc?
-        get() = list.getOrNull(activeIndex)
+    var active: Pc? = null
+        private set
+
+    /** Called after a PC was joined or left, or the history changed. */
+    var onChanged: (() -> Unit)? = null
 
     /** Called after the active PC changed. */
     var onSwitched: (() -> Unit)? = null
 
+    /** Reads the history and joins the PCs that were joined when the app was last used. */
     fun init(prefs: SharedPreferences) {
         this.prefs = prefs
+        val old = parse(prefs.getString(KEY_OLD_ADDRESSES, null))
+        history = if (prefs.contains(KEY_HISTORY)) parse(prefs.getString(KEY_HISTORY, null)) else old
+        val joined = when {
+            prefs.contains(KEY_JOINED) -> parse(prefs.getString(KEY_JOINED, null))
+            prefs.getBoolean(KEY_OLD_CONNECTED, false) -> old
+            else -> emptyList()
+        }
+        // Joining stores the active PC, so the stored one is read first.
+        val activeIndex = prefs.getInt(KEY_ACTIVE, 0)
+        for (endpoint in joined) join(endpoint)
+        list.getOrNull(activeIndex)?.let { active = it }
+        changed()
     }
 
-    /** Connects to the PCs at [endpoints] in place of the present ones. The logs go to the first. */
-    fun connect(endpoints: List<RemoteLog.Endpoint>) {
-        disconnect()
-        if (endpoints.isEmpty()) return
-        list = endpoints.mapIndexed { index, endpoint ->
-            Pc(index + 1, endpoint, prefs.getInt(monitorKey(endpoint), 0))
-        }
-        activeIndex = prefs.getInt(KEY_ACTIVE, 0).coerceIn(list.indices)
-        RemoteLog.connect(endpoints.first())
-        RemoteLog.log("PCS", "connecting count=${list.size} active=pc=${activeIndex + 1} to=\"${endpoints.joinToString(" ")}\"")
+    /** Connects to the PC at [endpoint] and keeps the connection until it is left. */
+    fun join(endpoint: RemoteLog.Endpoint): Pc {
+        list.firstOrNull { it.endpoint == endpoint }?.let { return it }
+        val number = (1..list.size + 1).first { candidate -> list.none { it.number == candidate } }
+        val pc = Pc(number, endpoint, prefs.getInt(monitorKey(endpoint), 0))
+        list = (list + pc).sortedBy { it.number }
+        history = (listOf(endpoint) + history.filter { it != endpoint }).take(HISTORY_LIMIT)
+        if (active == null) active = pc
+        RemoteLog.log("PCS", "joined pc=$number to=$endpoint count=${list.size}")
+        changed()
+        return pc
     }
 
-    fun disconnect() {
-        if (list.isEmpty()) return
-        for (pc in list) {
-            pc.input.close()
-            pc.video.close()
+    /** Ends the connections to [pc]. The others stay as they are. */
+    fun leave(pc: Pc) {
+        if (pc !in list) return
+        pc.input.close()
+        pc.video.close()
+        list = list - pc
+        RemoteLog.log("PCS", "left pc=${pc.number} from=${pc.endpoint} count=${list.size}")
+        val wasActive = active === pc
+        if (wasActive) {
+            active = list.firstOrNull()
+            // What is held now was pressed for the PC that is gone.
+            KeyForwarder.switched()
         }
-        list = emptyList()
-        RemoteLog.log("PCS", "disconnected")
-        RemoteLog.disconnect()
+        changed()
+        if (wasActive) onSwitched?.invoke()
+    }
+
+    /** Removes [endpoint] from the history. A PC that is joined stays joined. */
+    fun forget(endpoint: RemoteLog.Endpoint) {
+        history = history - endpoint
+        changed()
     }
 
     /** Makes the next PC of the list the active one, and after the last the first. */
     fun switchToNext(by: String) {
         if (list.size < 2) return
-        val previous = list[activeIndex]
-        activeIndex = (activeIndex + 1) % list.size
-        val next = list[activeIndex]
+        switchTo(list[(list.indexOf(active) + 1) % list.size], by)
+    }
+
+    fun switchTo(pc: Pc, by: String) {
+        val previous = active
+        if (pc === previous || pc !in list) return
 
         // The PC that is left will not see the release of what is held now,
         // and the new one must not get the rest of a press it never saw.
-        previous.input.releaseAll()
+        previous?.input?.releaseAll()
         KeyForwarder.switched()
 
-        prefs.edit().putInt(KEY_ACTIVE, activeIndex).apply()
+        active = pc
+        prefs.edit().putInt(KEY_ACTIVE, list.indexOf(pc)).apply()
         RemoteLog.log(
             "SWITCH",
-            "to=pc=${next.number} from=pc=${previous.number} by=$by input=${next.input.state} " +
-                "image=${next.video.state}",
+            "to=pc=${pc.number} from=pc=${previous?.number} by=$by input=${pc.input.state} image=${pc.video.state}",
         )
         onSwitched?.invoke()
     }
@@ -93,6 +138,25 @@ object Pcs {
     fun releaseAll() {
         for (pc in list) pc.input.releaseAll()
     }
+
+    /** Stores the state, points the logs at the first PC and tells the screen. */
+    private fun changed() {
+        val logTarget = list.firstOrNull()?.endpoint
+        if (logTarget == null) {
+            RemoteLog.disconnect()
+        } else if (RemoteLog.endpoint != logTarget) {
+            RemoteLog.connect(logTarget)
+        }
+        prefs.edit()
+            .putString(KEY_JOINED, list.joinToString(" ") { it.endpoint.toString() })
+            .putString(KEY_HISTORY, history.joinToString(" "))
+            .putInt(KEY_ACTIVE, list.indexOf(active).coerceAtLeast(0))
+            .apply()
+        onChanged?.invoke()
+    }
+
+    private fun parse(addresses: String?): List<RemoteLog.Endpoint> =
+        RemoteLog.parseEndpoints(addresses.orEmpty()).orEmpty()
 
     private fun monitorKey(endpoint: RemoteLog.Endpoint) = "image_monitor@$endpoint"
 }
