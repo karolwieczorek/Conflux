@@ -153,6 +153,8 @@ The input can come from a mouse and keyboard connected to the Quest, or stay wit
 
 The first test, described in [docs/quest-first-test.md](docs/quest-first-test.md), ran the unchanged app as a flat panel. The Quest lets it capture the mouse and the keyboard: relative movement, buttons, the wheel and keys reached the PC, Alt+Tab included. The Windows key reaches the PC too, but the headset also opens its own menu on it and ends the capture. The panel could be enlarged to 2000×1200 pixels, more than a monitor of 1920×1080, and the user found the text as legible as in Virtual Desktop. What a panel cannot do is show several screens placed freely in space.
 
+The client that does is to be built with Meta Spatial SDK. What is known for it, what is not, and a way to start are in [docs/spatial-client-brief.md](docs/spatial-client-brief.md).
+
 The existing ALVR + SteamVR + Desktop+ setup is the reference point for tests. ALVR streams frames rendered for VR, in which a desktop is sampled twice and text loses sharpness, so a stream of the monitor itself may suit desktops better. The comparison in this stage decides.
 
 ## 7. Comfortable work with one PC in VR
