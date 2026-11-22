@@ -107,6 +107,9 @@ A switch closes and opens no connection. The connections to every PC stay open, 
 - [ ] Measure the time from the switch to the first picture of the new PC, and choose from it how a passive PC is kept ready: with its image paused, at a preview rate, or at the full rate.
 - [ ] Notice that a passive PC became unavailable, independently of how often its image is sent.
 - [ ] Carry on with the other PCs when the active or a passive PC disconnects, and connect to it again when it returns.
+- [ ] Connect to a PC outside the local network through a private network, Tailscale to begin with.
+- [ ] Measure the round trip of input and the image over that connection, and compare them with the local network.
+- [ ] Show in the receiver the address the phone can reach when the PC has more than one network, instead of only the address of the default route.
 - [ ] Remember the monitor chosen for each PC.
 - [ ] Show a passive PC as a small preview at about one picture per second, and try a lower resolution for it.
 - [ ] Measure what several streams cost the phone, the PCs and the network.
@@ -115,6 +118,8 @@ A switch closes and opens no connection. The connections to every PC stay open, 
 **Done when:** the phone is connected to two PCs at the same time, one action swaps which of them is shown and controlled, the swap closes no connection, and no button or key stays pressed on the PC that was left.
 
 Every PC runs its own receiver, and the receivers do not know about each other. The phone holds all the connections and decides which PC is active.
+
+The PCs do not have to be in the same network as the phone. The first test uses one PC in the local network and one in the cloud, a Shadow PC. The connections have no authentication and no encryption, so a PC outside the local network is reached through a private network that provides both, and the port of the receiver is never opened to the internet.
 
 This stage does not cover the layout of screens in space, which is stage 8.
 
