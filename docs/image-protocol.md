@@ -63,8 +63,18 @@ A quality target also suits a still screen better. With a constant bit rate the 
 
 Other encoders than NVENC can be chosen when starting the receiver. They get the captured pictures copied to main memory, which was checked with the Media Foundation encoder.
 
+## First test on the phone
+
+On a Xiaomi 23049PCD8G with Android 15, over Wi-Fi, showing the 1920×1080 primary monitor:
+
+- The hardware decoder of the phone, `c2.qti.avc.decoder`, decoded the stream and skipped no picture.
+- The stream ran without interruption, alongside the input and log connections.
+- The app received between 3 and 52 pictures per second depending on how much changed on screen, 30 in the median.
+- The bit rate was 1.4 Mbit/s in the median and 2.5 Mbit/s at most, far below the cap of 12 Mbit/s, so the cap never limited the quality.
+- The round trip of the input pings stayed at about 6 ms, as without the image.
+- The user judged the image legible and smooth.
+
 ## Not measured yet
 
-- The delay from a change on the PC to its appearance on the phone.
-- Whether text is legible enough to work with.
-- Behaviour on Wi-Fi, where TCP may delay pictures after a lost packet.
+- The delay from a change on the PC to its appearance on the phone, as a number.
+- Behaviour on a weak Wi-Fi connection, where TCP may delay pictures after a lost packet.
