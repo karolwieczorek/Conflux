@@ -14,6 +14,8 @@ The built program is `target\release\conflux-receiver.exe` and can also be start
 
 The firewall of the PC has to allow incoming connections to the receiver on private networks. Windows Firewall asks on the first run, and other firewalls need a rule of their own. The phone and the PC must be on the same network.
 
+The receiver listens on every network interface of the PC and does not ask who connects. Whoever can reach its port can control the PC and see its screen, and nothing is encrypted. Never open the port to the internet.
+
 | Option | Meaning |
 |---|---|
 | `--port PORT` | Port to listen on, 47800 by default |
