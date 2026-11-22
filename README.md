@@ -27,7 +27,7 @@ The Android app connects a phone to one Windows PC. It has two parts that work i
 
 Used together they make the phone a remote desktop. Input alone makes it a bridge for a mouse and keyboard, for example while the image is watched in the headset through another program. Image alone makes it a second view of the PC.
 
-The same two parts are what the headset needs, so each is built and measured on the phone first.
+The same two parts are what the headset needs, so each is built and measured on the phone first. Connecting to several PCs and switching between them is built on the phone first as well.
 
 ## Project base and inspirations
 
@@ -43,6 +43,6 @@ The Android app is in the [android](android/README.md) folder and the Windows si
 
 - Mouse and keyboard input from the phone controls the PC, including system shortcuts. The format is described in [docs/input-protocol.md](docs/input-protocol.md), and the results of the first experiment are in [docs/stage-1-results.md](docs/stage-1-results.md).
 - The app shows the image of one monitor of the PC, chosen in the app. The format and the measurements behind it are in [docs/image-protocol.md](docs/image-protocol.md).
-- The Quest 3 is the next stage.
+- Connecting the phone to several PCs and switching between them is the next stage.
 
 The order of work and the completion criteria for each stage are described in [ROADMAP.md](ROADMAP.md).

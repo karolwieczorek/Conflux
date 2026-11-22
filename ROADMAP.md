@@ -2,7 +2,7 @@
 
 The goal of the project is described in [README.md](README.md).
 
-The work reaches the headset by way of an Android phone. Stages 1 to 4 build input and image between a phone and one PC, where each step is quick to try. Stage 5 brings them to the Quest 3, and stages 6 and 7 turn that into the work environment.
+The work reaches the headset by way of an Android phone. Stages 1 to 4 build input and image between a phone and one PC, where each step is quick to try. Stage 5 adds more PCs and switching between them, still on the phone. Stage 6 brings all of that to the Quest 3, and stages 7 and 8 turn it into the work environment.
 
 In stage 1 the PC only receives logs. Controlling the Windows desktop starts in stage 2.
 
@@ -91,7 +91,34 @@ The capture method, the encoder, the codec and the transport are chosen from mea
 
 From this stage on the receiver also sends, and the app is more than a probe. Their names are to be reviewed here.
 
-## 5. Quest 3: image and input in the headset
+## 5. Several PCs on Android
+
+**Goal:** connect the phone to several PCs at the same time and switch the whole computer, its image and its input together. Switching is proven on the phone before it moves to the Quest.
+
+A switch closes and opens no connection. The connections to every PC stay open, and the switch only changes which PC is shown and which one receives the input.
+
+- [ ] Keep the addresses of several PCs in the app and show the connection state of each.
+- [ ] Keep the connections to all of them open at the same time.
+- [ ] Send input only to the active PC.
+- [ ] Switch the active PC by touch.
+- [ ] Switch the active PC with a key combination that works while input is captured. The combination stays on the phone and reaches no PC.
+- [ ] On a switch, show the image of the new active PC and send the input to it, without closing or opening a connection.
+- [ ] Release buttons and keys on the previous PC at the switch, and do not carry a key held during the switch over to the new one.
+- [ ] Measure the time from the switch to the first picture of the new PC, and choose from it how a passive PC is kept ready: with its image paused, at a preview rate, or at the full rate.
+- [ ] Notice that a passive PC became unavailable, independently of how often its image is sent.
+- [ ] Carry on with the other PCs when the active or a passive PC disconnects, and connect to it again when it returns.
+- [ ] Remember the monitor chosen for each PC.
+- [ ] Show a passive PC as a small preview at about one picture per second, and try a lower resolution for it.
+- [ ] Measure what several streams cost the phone, the PCs and the network.
+- [ ] Decide which PC gets the logs of the app when several are connected.
+
+**Done when:** the phone is connected to two PCs at the same time, one action swaps which of them is shown and controlled, the swap closes no connection, and no button or key stays pressed on the PC that was left.
+
+Every PC runs its own receiver, and the receivers do not know about each other. The phone holds all the connections and decides which PC is active.
+
+This stage does not cover the layout of screens in space, which is stage 8.
+
+## 6. Quest 3: image and input in the headset
 
 **Goal:** bring what works on the phone to the Quest 3, with the PC screen as a flat screen in VR.
 
@@ -108,7 +135,7 @@ The input can come from a mouse and keyboard connected to the Quest, or stay wit
 
 The existing ALVR + SteamVR + Desktop+ setup is the reference point for tests. ALVR streams frames rendered for VR, in which a desktop is sampled twice and text loses sharpness, so a stream of the monitor itself may suit desktops better. The comparison in this stage decides.
 
-## 6. Comfortable work with one PC in VR
+## 7. Comfortable work with one PC in VR
 
 **Goal:** get a stable environment for daily work before adding more computers.
 
@@ -120,33 +147,34 @@ The existing ALVR + SteamVR + Desktop+ setup is the reference point for tests. A
 
 **Done when:** it is possible to work comfortably on the monitors of one PC, operate them with the mouse and keyboard and change their position.
 
-## 7. Multiple PCs and quick switching
+## 8. Multiple PCs and quick switching in VR
 
-**Goal:** combine several computers into one work environment.
+**Goal:** combine several computers into one work environment in the headset.
 
-- [ ] Maintain connections with several computers at the same time.
+The connections, the routing of input and the switch itself come from stage 5. This stage adds what needs the space of VR.
+
+- [ ] Bring the connections and the switching of stage 5 to the headset.
 - [ ] Display the monitors of the active PC in the main work area.
 - [ ] Display passive PCs as previews in chosen places in the space.
-- [ ] Separate monitoring whether computers are available from how often their image is updated.
-- [ ] Route input only to the active PC.
 - [ ] On a quick role swap, show the monitors of the new active PC in the same work area. Move the previously active PC to a preview.
-- [ ] Release buttons and keys on the previous PC when the active computer changes.
-- [ ] Handle the disconnection of an active or passive PC.
-- [ ] Measure the cost of multiple streams and choose the quality parameters.
+- [ ] Check in the headset that input reaches only the active PC, that buttons and keys are released on the previous one, and that a disconnected PC is handled.
+- [ ] Measure the cost of multiple streams in the headset and choose the quality parameters.
 
 **Done when:** the user sees the screens of at least two computers, can swap their roles without setting the session up again by hand, and input reaches the right PC.
 
-For measurements we assume about 30–60 FPS for the desktop stream of the active computer and about 1 FPS for preview streams. For previews we will also test a lower resolution.
+For measurements, here and in stage 5, we assume about 30–60 FPS for the desktop stream of the active computer and about 1 FPS for preview streams. For previews we will also test a lower resolution.
 
 ## Open decisions
 
 - The capture method, encoder, codec and transport of the image. Stage 4 decides.
-- The role of ALVR in the Quest client. Stage 5 decides.
-- Whether input in the headset comes from devices connected to the Quest or stays with the phone as a bridge. Stage 5 decides.
+- The role of ALVR in the Quest client. Stage 6 decides.
+- Whether input in the headset comes from devices connected to the Quest or stays with the phone as a bridge. Stage 6 decides.
 - How a connection to the chosen PC is set up, beyond typing its address by hand.
-- The gesture or action that switches the active PC and how the layout of its monitors behaves.
+- The action that switches the active PC. Stage 5 decides it for the phone.
+- How the layout of the monitors behaves when the active PC changes in VR.
+- How a passive PC is kept ready for a switch. Stage 5 decides.
 - The target quality parameters, the number of simultaneous computers and how screens are anchored.
 
 We make each decision in the stage that provides the data needed to assess it. Settled so far: Kotlin for the Android app, Rust with egui for the Windows side, and TCP for input, whose round trip measured 4 to 7 ms while the mouse was moving.
 
-Stages 2 to 4 work and each has a few open items, listed above. The next stage is the Quest 3.
+Stages 2 to 4 work and each has a few open items, listed above. The next stage is several PCs on Android.
