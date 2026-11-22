@@ -83,7 +83,7 @@ The image and the input are independent of each other. The app can send input on
 
 **Done when:** the PC can be operated from the phone alone with its mouse and keyboard, text in the image is legible enough to work with, and each of the three modes works: input only, image only, and both.
 
-The capture method, the encoder, the codec and the transport are chosen from measurements. They depend on the graphics card of the PC.
+The capture method, the encoder, the codec and the transport are chosen from measurements. They depend on the graphics card of the PC. The first choices and the numbers behind them are in [docs/image-protocol.md](docs/image-protocol.md): ffmpeg captures with Windows Graphics Capture and encodes H.264 on the graphics card, and the pictures travel over TCP.
 
 From this stage on the receiver also sends, and the app is more than a probe. Their names are to be reviewed here.
 

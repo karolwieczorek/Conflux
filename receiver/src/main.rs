@@ -13,6 +13,7 @@ mod input;
 mod keys;
 mod system_input;
 mod ui;
+mod video;
 
 use std::env;
 use std::fs::{self, OpenOptions};
@@ -27,14 +28,16 @@ use hub::Hub;
 const DEFAULT_PORT: u16 = 47800;
 
 const USAGE: &str = "\
-Usage: conflux-receiver [--port PORT] [--dir DIR]
+Usage: conflux-receiver [--port PORT] [--dir DIR] [--video-encoder NAME]
 
-  --port PORT    port to listen on (default 47800)
-  --dir DIR      directory for log files (default logs)";
+  --port PORT            port to listen on (default 47800)
+  --dir DIR              directory for log files (default logs)
+  --video-encoder NAME   ffmpeg encoder for the image (default h264_nvenc)";
 
 struct Options {
     port: u16,
     dir: PathBuf,
+    video_encoder: String,
 }
 
 /// A receiver that is listening and writing to its log file.
@@ -71,7 +74,9 @@ fn start(args: impl Iterator<Item = String>) -> Result<Receiver, String> {
     let listener = TcpListener::bind(("0.0.0.0", options.port))
         .map_err(|error| format!("Cannot listen on port {}: {error}", options.port))?;
 
-    let hub = Arc::new(Mutex::new(Hub::new(Box::new(file))));
+    let mut hub = Hub::new(Box::new(file));
+    hub.video_encoder = options.video_encoder;
+    let hub = Arc::new(Mutex::new(hub));
     hub::serve(listener, Arc::clone(&hub));
     Ok(Receiver {
         hub,
@@ -85,6 +90,7 @@ fn parse_args(mut args: impl Iterator<Item = String>) -> Result<Options, String>
     let mut options = Options {
         port: DEFAULT_PORT,
         dir: PathBuf::from("logs"),
+        video_encoder: video::DEFAULT_ENCODER.to_string(),
     };
     let invalid = |message: String| format!("{message}\n\n{USAGE}");
     while let Some(arg) = args.next() {
@@ -102,6 +108,11 @@ fn parse_args(mut args: impl Iterator<Item = String>) -> Result<Options, String>
                     .next()
                     .ok_or_else(|| invalid("Missing value after --dir".to_string()))?;
                 options.dir = PathBuf::from(value);
+            }
+            "--video-encoder" => {
+                options.video_encoder = args
+                    .next()
+                    .ok_or_else(|| invalid("Missing value after --video-encoder".to_string()))?;
             }
             "--help" | "-h" => return Err(USAGE.to_string()),
             other => return Err(invalid(format!("Unknown argument: {other}"))),

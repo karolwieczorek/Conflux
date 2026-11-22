@@ -41,6 +41,8 @@ pub fn run(startup: Result<Receiver, String>) -> eframe::Result {
             Ok(Box::new(App {
                 startup,
                 rate: RateMeter::new(),
+                image_frames: RateMeter::new(),
+                image_bytes: RateMeter::new(),
             }))
         }),
     )
@@ -49,19 +51,41 @@ pub fn run(startup: Result<Receiver, String>) -> eframe::Result {
 struct App {
     startup: Result<Receiver, String>,
     rate: RateMeter,
+    image_frames: RateMeter,
+    image_bytes: RateMeter,
+}
+
+/// Rates measured by the window, as the hub only keeps totals.
+struct Rates {
+    movement: f32,
+    image_fps: f32,
+    image_mbit: f32,
 }
 
 impl eframe::App for App {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
-        let Self { startup, rate } = self;
+        let Self {
+            startup,
+            rate,
+            image_frames,
+            image_bytes,
+        } = self;
         match startup {
             Err(message) => show_startup_error(ui, message),
             Ok(receiver) => {
                 // Held for the whole frame, which is short next to the network.
                 let mut hub = hub::lock(&receiver.hub);
-                let movement_rate = rate.update(hub.movement_lines);
+                let (frames, bytes) = hub
+                    .image
+                    .as_ref()
+                    .map_or((0, 0), |image| (image.frames, image.bytes));
+                let rates = Rates {
+                    movement: rate.update(hub.movement_lines),
+                    image_fps: image_frames.update(frames),
+                    image_mbit: image_bytes.update(bytes) * 8.0 / 1_000_000.0,
+                };
                 egui::Panel::top("status")
-                    .show(ui, |ui| show_status(ui, receiver, &mut hub, movement_rate));
+                    .show(ui, |ui| show_status(ui, receiver, &mut hub, &rates));
                 egui::CentralPanel::default().show(ui, |ui| show_events(ui, &hub));
                 ui.ctx().request_repaint_after(REFRESH);
             }
@@ -109,10 +133,13 @@ fn show_startup_error(ui: &mut egui::Ui, message: &str) {
     });
 }
 
-fn show_status(ui: &mut egui::Ui, receiver: &Receiver, hub: &mut Hub, movement_rate: f32) {
+fn show_status(ui: &mut egui::Ui, receiver: &Receiver, hub: &mut Hub, rates: &Rates) {
     let connected = !hub.connections.is_empty();
-    let was_connected = hub.last_disconnect.is_some() || hub.last_input_disconnect.is_some();
-    let (color, title) = match (connected || hub.input.is_some(), was_connected) {
+    let any_channel = connected || hub.input.is_some() || hub.image.is_some();
+    let was_connected = hub.last_disconnect.is_some()
+        || hub.last_input_disconnect.is_some()
+        || hub.last_image_end.is_some();
+    let (color, title) = match (any_channel, was_connected) {
         (true, _) => (GREEN, "Phone connected"),
         (false, true) => (RED, "Phone disconnected"),
         (false, false) => (AMBER, "Waiting for the phone"),
@@ -141,6 +168,9 @@ fn show_status(ui: &mut egui::Ui, receiver: &Receiver, hub: &mut Hub, movement_r
         ui.checkbox(&mut hub.apply_input, "Control this PC");
         let text = connection_text(hub.input.as_ref(), 0, hub.last_input_disconnect.as_ref());
         ui.add(egui::Label::new(text).truncate());
+    });
+    row(ui, "Image", |ui| {
+        ui.add(egui::Label::new(image_text(hub, rates)).truncate());
     });
     row(ui, "Logs", |ui| {
         let text = connection_text(
@@ -189,7 +219,12 @@ fn show_status(ui: &mut egui::Ui, receiver: &Receiver, hub: &mut Hub, movement_r
         stat(ui, "Input messages", hub.input_messages.to_string(), None);
         stat(ui, "Lines received", hub.lines.to_string(), None);
         stat(ui, "Movement events", hub.movement_lines.to_string(), None);
-        stat(ui, "Movement rate", format!("{movement_rate:.0}/s"), None);
+        stat(
+            ui,
+            "Movement rate",
+            format!("{:.0}/s", rates.movement),
+            None,
+        );
         let missing_color = (hub.missing_lines > 0).then_some(RED);
         stat(
             ui,
@@ -267,7 +302,33 @@ fn stat(ui: &mut egui::Ui, name: &str, value: String, color: Option<Color32>) {
     ui.add_space(28.0);
 }
 
-/// Describes one of the two channels: the current connection, or how the last one ended.
+fn image_text(hub: &Hub, rates: &Rates) -> String {
+    if let Some(image) = &hub.image {
+        let mut text = format!(
+            "to {}, for {}, {}, now {:.0} fps and {:.1} Mbit/s",
+            image.peer,
+            clock(image.since.elapsed()),
+            image.description,
+            rates.image_fps,
+            rates.image_mbit
+        );
+        if image.dropped > 0 {
+            text.push_str(&format!(", dropped {}", image.dropped));
+        }
+        text
+    } else if let Some(last) = &hub.last_image_end {
+        format!(
+            "ended {} ago for {}: {}",
+            clock(last.at.elapsed()),
+            last.peer,
+            last.reason
+        )
+    } else {
+        "not requested, so nothing is captured".to_string()
+    }
+}
+
+/// Describes the input or the log channel: the current connection, or how the last one ended.
 fn connection_text(
     current: Option<&Connection>,
     others: usize,

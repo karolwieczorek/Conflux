@@ -1,0 +1,70 @@
+# Image protocol
+
+How the Windows receiver sends the image of one monitor to the Android app, which is stage 4 of [ROADMAP.md](../ROADMAP.md). The input going the other way is described in [input-protocol.md](input-protocol.md).
+
+## Transport
+
+The image has its own TCP connection, opened by the phone to the same port as input and logs, 47800 by default. An image connection starts with the bytes `CFXV`.
+
+The connection exists only while the app shows the image. The receiver starts capturing and encoding when it is opened and stops when it ends, so using the app for input alone costs the PC nothing.
+
+## Messages
+
+After `CFXV` the phone sends the protocol version, currently `1`, and what it asks for. Numbers are little-endian.
+
+| Field | Type | Meaning |
+|---|---|---|
+| Version | `u8` | `1` |
+| Monitor | `u8` | Index of the monitor, `0` for the primary one |
+| Frame rate | `u8` | Highest number of pictures per second, `0` for the default of 60 |
+| Bit rate | `u32` | Highest bit rate in kbit/s, `0` for the default of 12000 |
+
+Everything after that comes from the receiver. Each message is one type byte followed by its payload.
+
+| Type | Name | Payload | Meaning |
+|---|---|---|---|
+| `1` | Config | `codec: u8`, `length: u32`, data | The parameter sets of the stream. Sent before the first picture |
+| `2` | Picture | `flags: u8`, `timestamp: u32`, `length: u32`, data | One encoded picture. Bit 0 of the flags marks a keyframe. The timestamp is in milliseconds since the stream started |
+| `3` | Error | `length: u16`, text | Why the stream cannot start or stopped, in UTF-8. The receiver closes the connection after it |
+| `4` | Keep-alive | none | Sent when no picture was sent for half a second |
+
+The only codec so far is `1`, H.264. Parameter sets and pictures are Annex B byte streams, in which every NAL unit starts with `00 00 00 01`.
+
+## Rules for the receiver
+
+- Send a picture only when the screen changes. A still screen produces keep-alives instead.
+- Send no B-frames, which would delay the picture.
+- When pictures pile up because the network is slow, drop them up to the next keyframe. A late picture is worth less than a current one.
+- Stop capturing and encoding as soon as the connection ends.
+
+## Rules for the phone
+
+- Feed the parameter sets to the decoder before the first picture.
+- Show each picture as soon as it is decoded.
+- After a picture had to be skipped, skip the following ones up to the next keyframe, because they refer to the skipped one.
+- Close the connection when nothing arrives for three seconds, then connect again.
+
+## How the image is produced
+
+The receiver runs ffmpeg, which captures the monitor together with the mouse cursor, encodes it on the graphics card and writes the result to a pipe. The receiver turns that into the messages above. ffmpeg has to be installed on the PC and be in `PATH`.
+
+ffmpeg writes the stream as FLV, because FLV states the size of every picture. A raw H.264 stream shows where a picture ends only when the next one starts, which would cost a picture of delay, and on a still screen much more.
+
+These choices were measured on a PC with a GeForce RTX 3090, capturing 1920×1080 at up to 60 pictures per second:
+
+| Choice | Measured | Decision |
+|---|---|---|
+| Capture with `ddagrab` (Desktop Duplication) | Repeats pictures of a still screen in bursts: gaps of up to 110 ms between pictures, 42 gaps over 25 ms in five seconds | Not used |
+| Capture with `gfxcapture` (Windows Graphics Capture) | Sends pictures only on change. With an animation on screen the median gap was 16.6 ms and four gaps exceeded 25 ms in five seconds | Used |
+| NVENC with a constant bit rate | 10.9 Mbit/s whatever is on screen | Not used |
+| NVENC with a quality target, capped by the bit rate asked for | 3.6 Mbit/s for the same animation, and close to nothing for a still screen | Used |
+
+A quality target also suits a still screen better. With a constant bit rate the first picture after a large change is coarse and later pictures sharpen it, but a still screen gets no later pictures.
+
+Other encoders than NVENC can be chosen when starting the receiver. They get the captured pictures copied to main memory, which was checked with the Media Foundation encoder.
+
+## Not measured yet
+
+- The delay from a change on the PC to its appearance on the phone.
+- Whether text is legible enough to work with.
+- Behaviour on Wi-Fi, where TCP may delay pictures after a lost packet.

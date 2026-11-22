@@ -11,6 +11,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use chrono::{DateTime, Local};
 
 use crate::input::{self, Message};
+use crate::video;
 
 /// How many events are kept for the window. The log file keeps everything.
 const MAX_EVENTS: usize = 2_000;
@@ -39,6 +40,18 @@ pub struct Disconnect {
     pub at: Instant,
 }
 
+/// An image stream being sent to a phone.
+pub struct ImageStream {
+    pub peer: String,
+    pub since: Instant,
+    /// Monitor, frame rate, bit rate and encoder, for the window.
+    pub description: String,
+    pub frames: u64,
+    pub bytes: u64,
+    /// Pictures dropped because the network could not keep up.
+    pub dropped: u64,
+}
+
 pub struct Hub {
     writer: Box<dyn Write + Send>,
     /// Last sequence number seen. Kept across connections, so lines lost when
@@ -65,6 +78,12 @@ pub struct Hub {
     pub input_messages: u64,
     /// Whether input is applied to this PC or only counted.
     pub apply_input: bool,
+
+    /// The image stream, if a phone is showing the screen.
+    pub image: Option<ImageStream>,
+    pub last_image_end: Option<Disconnect>,
+    /// The ffmpeg encoder used for the image.
+    pub video_encoder: String,
 }
 
 impl Hub {
@@ -86,6 +105,9 @@ impl Hub {
             last_input_disconnect: None,
             input_messages: 0,
             apply_input: true,
+            image: None,
+            last_image_end: None,
+            video_encoder: video::DEFAULT_ENCODER.to_string(),
         }
     }
 
@@ -191,6 +213,43 @@ impl Hub {
             self.changed();
         }
         self.apply_input
+    }
+
+    pub fn image_started(&mut self, peer: &str, description: &str) {
+        self.image = Some(ImageStream {
+            peer: peer.to_string(),
+            since: Instant::now(),
+            description: description.to_string(),
+            frames: 0,
+            bytes: 0,
+            dropped: 0,
+        });
+        self.note(&format!("image started for {peer}: {description}"));
+    }
+
+    /// Counts a picture that was sent. It does not ask for a repaint, because
+    /// the window refreshes often enough for counters by itself.
+    pub fn image_frame(&mut self, bytes: usize, dropped: u64) {
+        if let Some(image) = &mut self.image {
+            image.frames += 1;
+            image.bytes += bytes as u64;
+            image.dropped = dropped;
+        }
+    }
+
+    pub fn image_ended(&mut self, peer: &str, reason: &str) {
+        let Some(image) = self.image.take_if(|image| image.peer == peer) else {
+            return;
+        };
+        self.last_image_end = Some(Disconnect {
+            peer: peer.to_string(),
+            reason: reason.to_string(),
+            at: Instant::now(),
+        });
+        self.note(&format!(
+            "image ended for {peer}: {reason}, sent {} pictures, dropped {}",
+            image.frames, image.dropped
+        ));
     }
 
     /// Records a note from the receiver itself.
@@ -319,8 +378,8 @@ fn handle_client(mut stream: TcpStream, hub: &Mutex<Hub>) {
         .map(|address| address.to_string())
         .unwrap_or_else(|_| "?".to_string());
 
-    // Logs and input arrive on the same port. An input connection starts with
-    // a magic number, and a log connection with a line of text.
+    // Logs, input and image requests arrive on the same port. Input and image
+    // connections start with a magic number, a log connection with a line of text.
     let mut first = [0u8; input::MAGIC.len()];
     let _ = stream.set_read_timeout(Some(FIRST_BYTES_TIMEOUT));
     if let Err(error) = stream.read_exact(&mut first) {
@@ -331,6 +390,8 @@ fn handle_client(mut stream: TcpStream, hub: &Mutex<Hub>) {
 
     if first == input::MAGIC {
         input::run(stream, &peer, hub);
+    } else if first == video::MAGIC {
+        video::run(stream, &peer, hub);
     } else {
         receive_logs(Cursor::new(first).chain(stream), &peer, hub);
     }

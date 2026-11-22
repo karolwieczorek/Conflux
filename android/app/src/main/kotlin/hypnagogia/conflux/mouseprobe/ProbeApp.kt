@@ -9,6 +9,7 @@ class ProbeApp : Application() {
         super.onCreate()
         RemoteLog.init(this)
         InputLink.start()
+        VideoLink.start()
 
         val previousHandler = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, error ->
@@ -36,5 +37,6 @@ class ProbeApp : Application() {
         const val PREFS = "probe"
         const val KEY_LOG_TARGET = "log_target"
         const val KEY_LOG_ENABLED = "log_enabled"
+        const val KEY_IMAGE_ENABLED = "image_enabled"
     }
 }

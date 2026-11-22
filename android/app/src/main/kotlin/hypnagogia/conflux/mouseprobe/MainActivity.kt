@@ -11,9 +11,13 @@ import android.os.Looper
 import android.os.SystemClock
 import android.provider.Settings
 import android.text.InputType
+import android.view.Gravity
 import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.MotionEvent
+import android.view.Surface
+import android.view.SurfaceHolder
+import android.view.SurfaceView
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
@@ -35,6 +39,12 @@ class MainActivity : Activity(), InputManager.InputDeviceListener {
 
     private lateinit var inputManager: InputManager
     private lateinit var captureView: CaptureView
+    private lateinit var statusView: TextView
+    private lateinit var root: FrameLayout
+    private lateinit var controls: View
+    private lateinit var videoView: SurfaceView
+    private lateinit var screenButton: Button
+    private lateinit var menuButton: Button
     private lateinit var captureButton: Button
     private lateinit var addressField: EditText
     private lateinit var connectButton: Button
@@ -61,6 +71,15 @@ class MainActivity : Activity(), InputManager.InputDeviceListener {
     private var rateWindowStart = 0L
     private var ratePerSecond = 0f
 
+    // The image of the PC. It is shown when the user turned it on, an address
+    // is connected and the surface exists.
+    private var imageEnabled = false
+    private var imageSurface: Surface? = null
+    private var imagePictures = 0L
+    private var imageBytes = 0L
+    private var imageFps = 0f
+    private var imageMbit = 0f
+
     private val refresh = object : Runnable {
         override fun run() {
             render()
@@ -73,6 +92,10 @@ class MainActivity : Activity(), InputManager.InputDeviceListener {
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         inputManager = getSystemService(InputManager::class.java)
         setContentView(buildUi())
+        VideoLink.onSizeChanged = { _, _ -> layoutImage() }
+        if (getSharedPreferences(ProbeApp.PREFS, MODE_PRIVATE).getBoolean(ProbeApp.KEY_IMAGE_ENABLED, false)) {
+            setImageEnabled(true)
+        }
 
         // A mouse right-click arrives as "back" when the pointer is not captured.
         // Ignoring it keeps the app open, so the event can be observed.
@@ -114,6 +137,8 @@ class MainActivity : Activity(), InputManager.InputDeviceListener {
     override fun onDestroy() {
         super.onDestroy()
         inputManager.unregisterInputDeviceListener(this)
+        VideoLink.onSizeChanged = null
+        VideoLink.hide()
         KeyForwarder.capturing = false
         event("LIFECYCLE", "destroy finishing=$isFinishing")
     }
@@ -280,6 +305,7 @@ class MainActivity : Activity(), InputManager.InputDeviceListener {
         if (RemoteLog.endpoint != null) {
             RemoteLog.disconnect()
             InputLink.disconnect()
+            updateImage()
             prefs.edit().putBoolean(ProbeApp.KEY_LOG_ENABLED, false).apply()
             return
         }
@@ -295,6 +321,7 @@ class MainActivity : Activity(), InputManager.InputDeviceListener {
         hideKeyboard()
         RemoteLog.connect(target)
         InputLink.connect(target)
+        updateImage()
     }
 
     private fun inputStatus(): String = when (InputLink.state) {
@@ -398,8 +425,14 @@ class MainActivity : Activity(), InputManager.InputDeviceListener {
             ratePerSecond = rateCount * 1_000f / elapsed
             rateCount = 0
             rateWindowStart = now
+            val pictures = VideoLink.pictures.get()
+            val bytes = VideoLink.bytes.get()
+            imageFps = (pictures - imagePictures) * 1_000f / elapsed
+            imageMbit = (bytes - imageBytes) * 8f / 1_000f / elapsed
+            imagePictures = pictures
+            imageBytes = bytes
         }
-        captureView.text = buildString {
+        statusView.text = buildString {
             append("Capture: ")
             append(if (captureView.hasPointerCapture()) "ON" else "off")
             append("   window focus: ").append(if (hasWindowFocus()) "yes" else "no").append('\n')
@@ -413,9 +446,11 @@ class MainActivity : Activity(), InputManager.InputDeviceListener {
             append(if (KeyCaptureService.running) "sent to the PC" else "handled by the phone")
             append('\n')
             append("Input to PC: ").append(inputStatus()).append('\n')
+            append("Image from PC: ").append(imageStatus()).append('\n')
             append("Logs: ").append(logStatus())
         }
         connectButton.text = if (RemoteLog.endpoint != null) "Disconnect" else "Connect"
+        screenButton.text = if (imageEnabled) "Hide PC screen" else "Show PC screen"
         shortcutButton.visibility = if (KeyCaptureService.running) View.GONE else View.VISIBLE
         if (recentDirty) {
             eventLog.text = recentLines.joinToString("\n")
@@ -449,13 +484,32 @@ class MainActivity : Activity(), InputManager.InputDeviceListener {
         val pad = dp(12)
 
         captureView = CaptureView(this).apply {
+            captureListener = { onCaptureChanged(it) }
+            eventListener = { onCapturedEvent(it) }
+        }
+        statusView = TextView(this).apply {
             typeface = Typeface.MONOSPACE
             textSize = 13f
             setTextColor(0xFFE6EDF3.toInt())
             setBackgroundColor(0xFF1E2A38.toInt())
             setPadding(pad, pad, pad, pad)
-            captureListener = { onCaptureChanged(it) }
-            eventListener = { onCapturedEvent(it) }
+        }
+
+        videoView = SurfaceView(this).apply {
+            visibility = View.GONE
+            holder.addCallback(object : SurfaceHolder.Callback {
+                override fun surfaceCreated(holder: SurfaceHolder) {
+                    imageSurface = holder.surface
+                    updateImage()
+                }
+
+                override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {}
+
+                override fun surfaceDestroyed(holder: SurfaceHolder) {
+                    imageSurface = null
+                    updateImage()
+                }
+            })
         }
 
         // Buttons stay unfocusable so that focus, and with it the captured events,
@@ -466,6 +520,12 @@ class MainActivity : Activity(), InputManager.InputDeviceListener {
             isFocusable = false
             setOnClickListener { toggleCapture() }
         }
+        screenButton = Button(this).apply {
+            text = "Show PC screen"
+            isAllCaps = false
+            isFocusable = false
+            setOnClickListener { setImageEnabled(!imageEnabled) }
+        }
         val clearButton = Button(this).apply {
             text = "Clear"
             isAllCaps = false
@@ -475,6 +535,7 @@ class MainActivity : Activity(), InputManager.InputDeviceListener {
         val captureRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             addView(captureButton, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+            addView(screenButton, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
             addView(clearButton, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
         }
 
@@ -516,20 +577,99 @@ class MainActivity : Activity(), InputManager.InputDeviceListener {
             addView(eventLog)
         }
 
-        val column = LinearLayout(this).apply {
+        controls = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(pad, pad, pad, pad)
-            addView(captureView, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+            addView(statusView, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
             addView(captureRow, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
             addView(networkRow, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
             addView(shortcutButton, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
             addView(logScroll, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
         }
-        // The padding from fitsSystemWindows replaces a view's own padding, hence the wrapper.
-        return FrameLayout(this).apply {
-            fitsSystemWindows = true
-            addView(column)
+
+        // Always on top while the image is shown, so that the controls can be
+        // brought back by touch after they were hidden.
+        menuButton = Button(this).apply {
+            text = "Controls"
+            isAllCaps = false
+            isFocusable = false
+            visibility = View.GONE
+            alpha = 0.7f
+            setOnClickListener {
+                controls.visibility = if (controls.visibility == View.VISIBLE) View.GONE else View.VISIBLE
+            }
         }
+
+        // From the bottom up: the image, the transparent capture target, the
+        // controls and the button that shows and hides them. The padding from
+        // fitsSystemWindows replaces a view's own padding, hence the wrapper.
+        root = FrameLayout(this).apply {
+            fitsSystemWindows = true
+            addView(videoView, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT, Gravity.CENTER))
+            addView(captureView, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+            addView(controls, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+            addView(menuButton, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.BOTTOM or Gravity.END))
+            addOnLayoutChangeListener { _, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom ->
+                if (right - left != oldRight - oldLeft || bottom - top != oldBottom - oldTop) layoutImage()
+            }
+        }
+        return root
+    }
+
+    // --- Image of the PC ---------------------------------------------------
+
+    private fun setImageEnabled(enabled: Boolean) {
+        imageEnabled = enabled
+        getSharedPreferences(ProbeApp.PREFS, MODE_PRIVATE).edit()
+            .putBoolean(ProbeApp.KEY_IMAGE_ENABLED, enabled)
+            .apply()
+        event("UI", "image ${if (enabled) "on" else "off"}")
+        // Showing the view creates its surface, which starts the stream.
+        videoView.visibility = if (enabled) View.VISIBLE else View.GONE
+        menuButton.visibility = if (enabled) View.VISIBLE else View.GONE
+        // Over the image the controls are see-through, and they step aside at
+        // first so that the screen of the PC is what appears.
+        controls.setBackgroundColor(if (enabled) 0xD0101418.toInt() else 0)
+        controls.visibility = if (enabled) View.GONE else View.VISIBLE
+        updateImage()
+    }
+
+    /** Starts or stops the stream according to what is wanted and possible. */
+    private fun updateImage() {
+        val endpoint = RemoteLog.endpoint
+        val surface = imageSurface
+        if (imageEnabled && endpoint != null && surface != null) {
+            VideoLink.show(endpoint, surface)
+        } else {
+            VideoLink.hide()
+        }
+    }
+
+    /** Sizes the image to fill the window while keeping the proportions of the PC screen. */
+    private fun layoutImage() {
+        val pictureWidth = VideoLink.width
+        val pictureHeight = VideoLink.height
+        val availableWidth = root.width - root.paddingLeft - root.paddingRight
+        val availableHeight = root.height - root.paddingTop - root.paddingBottom
+        if (pictureWidth <= 0 || pictureHeight <= 0 || availableWidth <= 0 || availableHeight <= 0) return
+        val scale = minOf(availableWidth.toFloat() / pictureWidth, availableHeight.toFloat() / pictureHeight)
+        val params = videoView.layoutParams as FrameLayout.LayoutParams
+        val width = (pictureWidth * scale).roundToInt()
+        val height = (pictureHeight * scale).roundToInt()
+        if (params.width != width || params.height != height) {
+            params.width = width
+            params.height = height
+            videoView.layoutParams = params
+        }
+    }
+
+    private fun imageStatus(): String = when {
+        !imageEnabled -> "off"
+        RemoteLog.endpoint == null -> "waiting for a connection"
+        VideoLink.state == VideoLink.State.STREAMING -> String.format(
+            Locale.ROOT, "%dx%d, %.0f fps, %.1f Mbit/s", VideoLink.width, VideoLink.height, imageFps, imageMbit,
+        )
+        else -> "connecting" + (VideoLink.lastError?.let { " ($it)" } ?: "")
     }
 
     private companion object {

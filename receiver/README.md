@@ -1,6 +1,6 @@
 # Conflux Receiver
 
-The receiver for Windows. It accepts mouse and keyboard input from the [Android app](../android/README.md) and applies it to this PC, which is stages 2 and 3 of [ROADMAP.md](../ROADMAP.md). It also accepts the app's logs, shows them in its window and writes every line to a file.
+The Windows side of Conflux. It accepts mouse and keyboard input from the [Android app](../android/README.md) and applies it to this PC, and it sends the image of a monitor to the app. These are stages 2 to 4 of [ROADMAP.md](../ROADMAP.md). It also accepts the app's logs, shows them in its window and writes every line to a file.
 
 ## Running
 
@@ -18,6 +18,7 @@ The firewall of the PC has to allow incoming connections to the receiver on priv
 |---|---|
 | `--port PORT` | Port to listen on, 47800 by default |
 | `--dir DIR` | Directory for log files, `logs` by default |
+| `--video-encoder NAME` | ffmpeg encoder for the image, `h264_nvenc` by default |
 
 Options go after `--`, for example `cargo run --release -- --port 47801`. If the receiver cannot start, for example because the port is taken, the window shows the reason.
 
@@ -40,12 +41,26 @@ Limitations:
 - Windows ignores injected input for windows of programs that run with higher privileges than the receiver, such as an administrator console, and on the secure desktop of the UAC prompt and the lock screen.
 - The input does not reach the PC while the app is in the background, because the phone drops its connections then.
 
+## Image
+
+When the app asks for it, the receiver sends the image of one monitor, including the mouse cursor. The format and the measurements behind it are in [docs/image-protocol.md](../docs/image-protocol.md).
+
+Capturing and encoding are done by ffmpeg, which the receiver starts for as long as a phone shows the image. ffmpeg has to be installed and in `PATH`, in a version that has the `gfxcapture` filter. Version 9.0 was used.
+
+The default encoder is NVENC, for NVIDIA graphics cards. On other hardware start the receiver with another H.264 encoder of ffmpeg, for example `--video-encoder h264_qsv` for Intel, `h264_amf` for AMD or `h264_mf` for whatever Windows offers. Only NVENC and `h264_mf` have been tried.
+
+Limitations:
+
+- The secure desktop of the UAC prompt and the lock screen are not captured.
+- Protected video shows up black.
+
 ## Window
 
 The top of the window shows the connection:
 
 - **Address for the phone** is what to enter in the app. It is the address of the network interface this PC uses for outgoing traffic.
 - **Input** shows where the input connection comes from and for how long, or when and why it was lost.
+- **Image** shows who the image is sent to, what was asked for, and the current number of pictures per second and bit rate. A still screen shows zero, because nothing is sent then.
 - **Logs** shows the same for the log connection.
 - **Phone** is the model and Android version reported by the app.
 - **Mouse capture** follows the capture state reported by the app.

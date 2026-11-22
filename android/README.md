@@ -19,6 +19,7 @@ Tool versions: Android Gradle Plugin 9.5.2 with built-in Kotlin support, Gradle 
 ## Usage
 
 - **Capture input** turns pointer capture on. From then on the mouse and the keyboard control the PC instead of the phone. The button is operated by touch, and the input is released the same way.
+- **Show PC screen** shows the image of the PC behind the controls and hides the controls. **Controls**, at the bottom of the screen, brings them back. The image is independent of the input: either can be on without the other.
 - **Clear** resets the counters and the event list on the screen.
 - **Connect** opens the input and the log connection to the address entered as `host` or `host:port`. The default port is 47800. The address is remembered, and the connections resume when the app is started again.
 
@@ -44,6 +45,12 @@ Only the user can turn the service on, in the accessibility settings of the phon
 
 Input produced while there is no connection is dropped, so nothing is replayed after a reconnect. When capture ends or an input device is removed, the app tells the PC to release all buttons and keys.
 
+## Image
+
+The image of the PC arrives over a connection of its own, in the format described in [docs/image-protocol.md](../docs/image-protocol.md). The app decodes it with the hardware decoder of the phone and fits it to the window, keeping the proportions of the PC screen. Turning the phone sideways gives a monitor more room.
+
+The connection exists only while the image is shown. With the image off, or the app in the background, the PC captures and encodes nothing.
+
 ## Logs
 
 The app connects to the receiver on the PC over TCP and sends UTF-8 text lines ending in `\n`. The fields of a line are separated by tabs:
@@ -61,6 +68,7 @@ seq    wall clock [ms]    time since boot [µs]    tag    message
 | `UNCAP` | Mouse event received without capture |
 | `KEY` | Key event, with `forwarded` saying whether it was sent to the PC and `via` saying whether the accessibility service or the activity received it. A key that types a character is logged as `(character)` without its code, so that typed text never reaches a log |
 | `KEYSERVICE` | The accessibility service was turned on or off |
+| `VIDEO` | Start and end of the image stream, and every five seconds its size, pictures per second and bit rate |
 | `BACK` | The "back" action was invoked |
 | `FOCUS` | Window focus change |
 | `LIFECYCLE` | Activity state change |
