@@ -358,7 +358,8 @@ class MainActivity : Activity(), InputManager.InputDeviceListener {
 
     private fun pcStatus(pc: Pc): String =
         // The marked PC is the active one: it gets the input.
-        (if (pc === Pcs.active) "> " else "  ") + "PC ${pc.number}  ${pc.endpoint}\n" +
+        (if (pc === Pcs.active) "> " else "  ") + "PC ${pc.number}  ${pc.endpoint}" +
+            (if (pc === Pcs.logPc) "  (logs)\n" else "\n") +
             "    input: ${inputStatus(pc)}\n" +
             "    image: ${imageStatus(pc)}"
 
@@ -728,6 +729,7 @@ class MainActivity : Activity(), InputManager.InputDeviceListener {
             val row = listRow(status)
             // The active PC is the one being controlled already.
             if (pc !== Pcs.active) row.addView(listButton("Control") { Pcs.switchTo(pc, "touch") })
+            if (pc !== Pcs.logPc) row.addView(listButton("Logs") { Pcs.sendLogsTo(pc) })
             row.addView(listButton("Leave") { Pcs.leave(pc) })
             connectionsList.addView(row)
         }

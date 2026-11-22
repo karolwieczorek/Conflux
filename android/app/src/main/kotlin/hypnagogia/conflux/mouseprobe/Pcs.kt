@@ -25,6 +25,7 @@ object Pcs {
     private const val KEY_ACTIVE = "active_pc"
     private const val KEY_JOINED = "joined_pcs"
     private const val KEY_HISTORY = "pc_history"
+    private const val KEY_LOG_PC = "log_pc"
 
     // Before the history existed, one field held the addresses and a flag
     // said whether they were connected.
@@ -46,6 +47,13 @@ object Pcs {
     var active: Pc? = null
         private set
 
+    /**
+     * The PC that gets the logs of the app. It is the one the user chose, and
+     * while that one is not joined, the joined PC with the lowest number.
+     */
+    var logPc: Pc? = null
+        private set
+
     /** Called after a PC was joined or left, or the history changed. */
     var onChanged: (() -> Unit)? = null
 
@@ -61,6 +69,10 @@ object Pcs {
             prefs.contains(KEY_JOINED) -> parse(prefs.getString(KEY_JOINED, null))
             prefs.getBoolean(KEY_OLD_CONNECTED, false) -> old
             else -> emptyList()
+        }
+        // The logs keep going where they went before there was a choice.
+        if (!prefs.contains(KEY_LOG_PC) && old.isNotEmpty()) {
+            prefs.edit().putString(KEY_LOG_PC, old.first().toString()).apply()
         }
         // Joining stores the active PC, so the stored one is read first.
         val activeIndex = prefs.getInt(KEY_ACTIVE, 0)
@@ -129,6 +141,12 @@ object Pcs {
         onSwitched?.invoke()
     }
 
+    /** Sends the logs of the app to [pc] from now on, and again whenever it is joined. */
+    fun sendLogsTo(pc: Pc) {
+        prefs.edit().putString(KEY_LOG_PC, pc.endpoint.toString()).apply()
+        changed()
+    }
+
     fun setMonitor(pc: Pc, monitor: Int) {
         pc.monitor = monitor
         prefs.edit().putInt(monitorKey(pc.endpoint), monitor).apply()
@@ -139,9 +157,11 @@ object Pcs {
         for (pc in list) pc.input.releaseAll()
     }
 
-    /** Stores the state, points the logs at the first PC and tells the screen. */
+    /** Stores the state, points the logs at their PC and tells the screen. */
     private fun changed() {
-        val logTarget = list.firstOrNull()?.endpoint
+        val chosen = prefs.getString(KEY_LOG_PC, null)
+        logPc = list.firstOrNull { it.endpoint.toString() == chosen } ?: list.firstOrNull()
+        val logTarget = logPc?.endpoint
         if (logTarget == null) {
             RemoteLog.disconnect()
         } else if (RemoteLog.endpoint != logTarget) {

@@ -32,7 +32,8 @@ A further button opens the accessibility settings of the phone. It is shown only
 ### Connections
 
 - **Join**, next to the address field, connects to the PC at the address entered as `host` or `host:port`. The default port is 47800. The PCs that are joined stay as they are.
-- **Joined** lists the PCs the app is connected to, each with the state of its input connection, the round trip of the last ping and the state of its image. **Leave** ends the connections to that PC only. **Control** makes it the active PC.- **History** lists every address that was joined before and is not joined now. **Join** connects to it again without typing, and **Forget** removes it from the list.
+- **Joined** lists the PCs the app is connected to, each with the state of its input connection, the round trip of the last ping and the state of its image. **Leave** ends the connections to that PC only. **Control** makes it the active PC. **Logs** sends the logs of the app to that PC from then on; the PC that gets them is marked `(logs)`.
+- **History** lists every address that was joined before and is not joined now. **Join** connects to it again without typing, and **Forget** removes it from the list.
 
 The joined PCs are remembered, and the app joins them again when it is started.
 
@@ -58,7 +59,7 @@ With more than one PC joined, Scroll Lock is used up by the switch and reaches n
 
 At a switch the PC that is left is told to release all buttons and keys. A key that is held during the switch does not reach the new PC until it is pressed again.
 
-A PC keeps its number for as long as it is joined, and a PC that joins gets the lowest number that is free. The logs go to the joined PC with the lowest number. The monitor shown is remembered for each PC.
+A PC keeps its number for as long as it is joined, and a PC that joins gets the lowest number that is free. The logs of the app go to one PC, the one chosen with **Logs**. While that PC is not joined they go to the joined PC with the lowest number. The receiver of every other PC shows its input and image connections but no log connection, and with it no phone model and no capture state. The monitor shown is remembered for each PC.
 
 This has been built but not yet tried with two PCs.
 
