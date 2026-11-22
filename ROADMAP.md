@@ -1,0 +1,110 @@
+# Conflux roadmap
+
+The first experiment is about capturing the mouse on a smartphone. The PC only receives logs in it. Controlling the Windows desktop starts in stage 2.
+
+The goal of the project is described in [README.md](README.md).
+
+## 1. Mouse capture on Android
+
+**Goal:** confirm that an app on a smartphone receives the physical mouse events needed to control a PC.
+
+- [ ] Run a minimal app that shows the mouse events it receives.
+- [ ] Check relative movement after capturing the pointer, including a long movement in one direction.
+- [ ] Check the left and right buttons, holding them and releasing them.
+- [ ] Check scrolling.
+- [ ] Allow capture to be turned on and off without a physical keyboard, for example by touch.
+- [ ] Check loss of focus and disconnecting the mouse, and identify the events intercepted by the system.
+- [ ] Send logs from the phone over the network to a simple receiver on the PC that prints them to the console and writes them to a file.
+- [ ] Timestamp events on the phone, so that the intervals between them can be read from the logs.
+- [ ] Buffer logs in a file on the phone and send them after reconnecting, together with the record of an uncaught exception.
+- [ ] Write down the results, the limitations and the set of devices used.
+
+**Done when:** the app receives relative movement that is not limited by the screen edges, as well as buttons and scrolling, the user can return to operating the phone, and the logs from test runs end up in a file on the PC.
+
+We install the app from an APK file transferred through Google Drive, without an ADB connection. Logcat and the debugger are not available that way, which is why logs go to the PC over the network. The event view on the phone screen also works without a connection to the PC.
+
+To begin with, logs are lines of text sent over TCP, and the PC address is typed into the app by hand. The log receiver is the starting point for the event receiver in stage 2.
+
+## 2. MVP: Android → Windows mouse
+
+**Goal:** a physical mouse connected to the smartphone controls the desktop of one Windows computer.
+
+- [ ] Choose the transport and a minimal event format based on the experiment.
+- [ ] Build the sender on Android and the receiver on Windows.
+- [ ] Send input events over a separate connection from the logs, so that logging does not delay cursor movement.
+- [ ] Reproduce relative movement, the left and right buttons and scrolling.
+- [ ] Preserve the order of button presses and releases, so that holding and dragging work.
+- [ ] Release buttons on the PC when the connection drops or capture ends, including when the app loses focus or the mouse is disconnected.
+- [ ] Show the connection state and allow reconnecting without leaving buttons pressed.
+- [ ] Describe how to run it and the limitations observed in tests on Windows 11.
+
+**Done when:** the PC monitor shows that the mouse connected to the phone can point, click, drag and scroll. If the connection drops during a drag, the button is released. After capture is turned off, the mouse operates the phone again.
+
+This stage does not cover image streaming, a physical keyboard, the Quest or ALVR integration.
+
+## 3. Android → Windows physical keyboard
+
+**Goal:** extend the working input path with a keyboard.
+
+- [ ] Send key presses and releases and the state of the modifiers.
+- [ ] Check typing, key combinations and key repeat while a key is held.
+- [ ] Define the behaviour for keyboard layouts and national characters.
+- [ ] Check the shortcuts intercepted by Android and Windows and describe the limitations.
+- [ ] Release keys and modifiers when capture ends or the connection is lost.
+
+**Done when:** it is possible to type and use an agreed set of shortcuts on the PC, and an interrupted session does not leave keys pressed.
+
+## 4. Quest 3 and ALVR integration
+
+**Goal:** use the proven input handling during a VR session.
+
+- [ ] Verify capturing a physical USB mouse and keyboard on the Quest 3 while the VR client is running.
+- [ ] Analyse the integration points on the ALVR client and server sides.
+- [ ] Integrate sending and reproducing input with ALVR based on the test results.
+- [ ] Ensure capture, input release and connection recovery in a VR session.
+- [ ] Check operation without VR controllers when the PC is in another room.
+
+**Done when:** the mouse and keyboard connected to the Quest can operate the Windows desktop during an ALVR session, without reaching for the computer.
+
+## 5. Comfortable work with one PC in VR
+
+**Goal:** get a stable environment for daily work before adding more computers.
+
+- [ ] Display one and two PC monitors in the VR space.
+- [ ] Keep the monitors in place regardless of head movement.
+- [ ] Allow screens to be moved by a handle below the window, modelling the interaction on the Quest interface.
+- [ ] Give access to the work screens without having to keep restoring an interface that disappears.
+- [ ] Check image legibility, input latency and stability during longer work.
+
+**Done when:** it is possible to work comfortably on the monitors of one PC, operate them with the mouse and keyboard and change their position.
+
+The final way of displaying desktops and the dependency on SteamVR remain to be decided. The existing ALVR + SteamVR + Desktop+ setup is the reference point for tests.
+
+## 6. Multiple PCs and quick switching
+
+**Goal:** combine several computers into one work environment.
+
+- [ ] Maintain connections with several computers at the same time.
+- [ ] Display the monitors of the active PC in the main work area.
+- [ ] Display passive PCs as previews in chosen places in the space.
+- [ ] Separate monitoring whether computers are available from how often their image is updated.
+- [ ] Route input only to the active PC.
+- [ ] On a quick role swap, show the monitors of the new active PC in the same work area. Move the previously active PC to a preview.
+- [ ] Release buttons and keys on the previous PC when the active computer changes.
+- [ ] Handle the disconnection of an active or passive PC.
+- [ ] Measure the cost of multiple streams and choose the quality parameters.
+
+**Done when:** the user sees the screens of at least two computers, can swap their roles without setting the session up again by hand, and input reaches the right PC.
+
+For measurements we assume about 30–60 FPS for the desktop stream of the active computer and about 1 FPS for preview streams. For previews we will also test a lower resolution.
+
+## Open decisions
+
+- The technology stack of the experimental app and the Windows receiver.
+- The event transport, the message format and how a connection to the chosen PC is set up.
+- Reusing the prototype code in the Quest client and the ALVR integration.
+- How desktops are captured and displayed in the final implementation.
+- The gesture or action that switches the active PC and how the layout of its monitors behaves.
+- The target quality parameters, the number of simultaneous computers and how screens are anchored.
+
+We make each decision in the stage that provides the data needed to assess it. The next task is the experiment with a physical mouse on an Android smartphone.
