@@ -15,8 +15,9 @@ android {
         // Pointer capture exists since API 26.
         minSdk = 26
         targetSdk = 37
-        versionCode = 9
-        versionName = "0.9"
+        // The scheme is described in docs/versioning.md.
+        versionCode = 10
+        versionName = "0.1.0"
     }
 
     compileOptions {
