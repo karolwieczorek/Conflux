@@ -22,7 +22,7 @@ The app has three views: the screen of the PC, and two panels that lie over it, 
 
 ### Controls
 
-- **Capture input** turns pointer capture on. From then on the mouse and the keyboard control the PC instead of the phone. The button is operated by touch, and the input is released the same way.
+- **Capture input** turns pointer capture on. From then on the mouse and the keyboard control the PC instead of the phone. While the image is on, the panel is put away at the same moment, so that the screen of the PC is what is left. The button is operated by touch, and the input is released the same way: **Controls** brings the panel back, and the button now reads **Release input**.
 - **Show PC screen** shows the image of the PC and puts the panels away. The image is independent of the input: either can be on without the other.
 - **Monitor 1 of 2: show the next one** appears while the image is on and the active PC has more than one monitor. It moves on to the next monitor, and the choice is remembered.
 - **Hide the previews of the other PCs** appears while the image is on and more than one PC is joined. It leaves only the image of the active PC on the screen, and the same button brings the previews back. The other PCs go on sending their image either way, so that a switch stays instant.

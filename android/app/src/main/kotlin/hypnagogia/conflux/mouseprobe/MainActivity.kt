@@ -227,6 +227,9 @@ class MainActivity : Activity(), InputManager.InputDeviceListener {
         captureButton.text = if (hasCapture) "Release input" else "Capture input"
         // A focused text field would take the captured events away from captureView.
         addressField.isEnabled = !hasCapture
+        // From here on the mouse and the keyboard are for the PC, so the panel
+        // gives way to its screen. Without the image it stays, as always.
+        if (hasCapture) showPanel(Panel.NONE)
     }
 
     private fun onCapturedEvent(e: MotionEvent): Boolean {
