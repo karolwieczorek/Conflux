@@ -568,6 +568,21 @@ class MainActivity : Activity(), InputManager.InputDeviceListener {
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).roundToInt()
 
+    /**
+     * Logs how many pixels the window has. On a headset the app is a panel,
+     * and its size in pixels limits how sharp the image of a PC can be.
+     */
+    private fun logDisplay(width: Int, height: Int) {
+        val metrics = resources.displayMetrics
+        val refresh = if (Build.VERSION.SDK_INT >= 30) display?.refreshRate else null
+        event(
+            "DISPLAY",
+            "window=${width}x$height screen=${metrics.widthPixels}x${metrics.heightPixels} " +
+                "density=${metrics.density} refresh=${refresh ?: "?"}",
+            show = false,
+        )
+    }
+
     private fun buildUi(): View {
         val pad = dp(12)
 
@@ -740,7 +755,10 @@ class MainActivity : Activity(), InputManager.InputDeviceListener {
             addView(panelButtons, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.BOTTOM or Gravity.END))
             addView(switchButtons, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.BOTTOM or Gravity.START))
             addOnLayoutChangeListener { _, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom ->
-                if (right - left != oldRight - oldLeft || bottom - top != oldBottom - oldTop) layoutImages()
+                if (right - left != oldRight - oldLeft || bottom - top != oldBottom - oldTop) {
+                    layoutImages()
+                    logDisplay(right - left, bottom - top)
+                }
             }
         }
         return root

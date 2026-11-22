@@ -107,6 +107,7 @@ seq    wall clock [ms]    time since boot [µs]    tag    message
 |---|---|
 | `SESSION` | App start, phone model and Android version |
 | `DEVICE` | Input devices present at start, added, removed and changed |
+| `DISPLAY` | The size of the window and of the screen in pixels, the density and the refresh rate, at start and whenever the window changes its size |
 | `CAPTURE` | Capture request, release requested with the button, and state change with the buttons held at that moment |
 | `CAP` | Mouse event received while capture is on |
 | `UNCAP` | Mouse event received without capture |
