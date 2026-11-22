@@ -1,6 +1,6 @@
 # Conflux Receiver
 
-The receiver for Windows. It accepts mouse input from the [Android app](../android/README.md) and applies it to this PC, which is stage 2 of [ROADMAP.md](../ROADMAP.md). It also accepts the app's logs, shows them in its window and writes every line to a file.
+The receiver for Windows. It accepts mouse and keyboard input from the [Android app](../android/README.md) and applies it to this PC, which is stages 2 and 3 of [ROADMAP.md](../ROADMAP.md). It also accepts the app's logs, shows them in its window and writes every line to a file.
 
 ## Running
 
@@ -21,15 +21,19 @@ The firewall of the PC has to allow incoming connections to the receiver on priv
 
 Options go after `--`, for example `cargo run --release -- --port 47801`. If the receiver cannot start, for example because the port is taken, the window shows the reason.
 
-## Mouse input
+## Mouse and keyboard input
 
 The app opens a second connection to the same port for input. The format is described in [docs/input-protocol.md](../docs/input-protocol.md).
 
-The receiver applies movement, buttons and the wheel with `SendInput`, so Windows treats them like those of a mouse connected to the PC. The pointer speed and acceleration set in Windows apply to the movement.
+The receiver applies movement, buttons, the wheel and keys with `SendInput`, so Windows treats them like those of a mouse and keyboard connected to the PC. The pointer speed and acceleration set in Windows apply to the movement.
 
-Buttons pressed through the receiver are released when the app reports the end of capture, when the connection ends for any reason, and when nothing arrives from the phone for two seconds.
+Keys arrive as physical keys and are injected as scan codes. The keyboard layout set in Windows decides what they type, including characters typed with the right Alt key.
 
-**Control this PC** in the window turns applying input on and off. While it is off, input is still counted and listed, and buttons held at that moment are released.
+Buttons and keys pressed through the receiver are released when the app reports the end of capture, when the connection ends for any reason, and when nothing arrives from the phone for two seconds.
+
+**Control this PC** in the window turns applying input on and off. While it is off, input is still counted, and buttons and keys held at that moment are released.
+
+The receiver does not show or store which keys were pressed. Key messages are only counted.
 
 Limitations:
 
@@ -41,7 +45,7 @@ Limitations:
 The top of the window shows the connection:
 
 - **Address for the phone** is what to enter in the app. It is the address of the network interface this PC uses for outgoing traffic.
-- **Mouse input** shows where the input connection comes from and for how long, or when and why it was lost.
+- **Input** shows where the input connection comes from and for how long, or when and why it was lost.
 - **Logs** shows the same for the log connection.
 - **Phone** is the model and Android version reported by the app.
 - **Mouse capture** follows the capture state reported by the app.

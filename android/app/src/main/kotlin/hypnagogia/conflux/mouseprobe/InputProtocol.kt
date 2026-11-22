@@ -4,7 +4,7 @@ import java.io.ByteArrayOutputStream
 
 /** Wire format of the input channel, described in docs/input-protocol.md. */
 object InputProtocol {
-    const val VERSION = 1
+    const val VERSION = 2
 
     const val BUTTON_LEFT = 1
     const val BUTTON_RIGHT = 2
@@ -20,6 +20,7 @@ object InputProtocol {
     const val SCROLL = 3
     const val RELEASE_ALL = 4
     const val PING = 5
+    const val KEY = 6
 
     /** A ping reply is the ping sent back: type and a two-byte id. */
     const val REPLY_SIZE = 3
@@ -69,6 +70,14 @@ class InputQueue {
         bytes.write(InputProtocol.SCROLL)
         writeShort(vertical.coerceIn(SHORT_RANGE))
         writeShort(horizontal.coerceIn(SHORT_RANGE))
+    }
+
+    /** [scanCode] is the Linux key code of the physical key, which Android calls its scan code. */
+    fun key(scanCode: Int, pressed: Boolean) {
+        flushMove()
+        bytes.write(InputProtocol.KEY)
+        writeShort(scanCode)
+        bytes.write(if (pressed) 1 else 0)
     }
 
     fun releaseAll() {

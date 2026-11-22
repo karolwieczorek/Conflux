@@ -10,7 +10,8 @@
 
 mod hub;
 mod input;
-mod mouse;
+mod keys;
+mod system_input;
 mod ui;
 
 use std::env;

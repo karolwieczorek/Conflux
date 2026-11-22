@@ -14,8 +14,8 @@ import kotlin.concurrent.thread
 import kotlin.concurrent.withLock
 
 /**
- * Sends mouse input to the receiver over its own TCP connection, so that
- * logging cannot delay it.
+ * Sends mouse and keyboard input to the receiver over its own TCP connection,
+ * so that logging cannot delay it.
  *
  * Input produced while there is no connection is dropped. Replaying it after a
  * reconnect would move the cursor on the PC on its own.
@@ -77,7 +77,10 @@ object InputLink {
 
     fun scroll(vertical: Int, horizontal: Int) = enqueue { it.scroll(vertical, horizontal) }
 
-    /** Capture ended or a mouse went away, so no button is held any more. */
+    /** A press of a key that is already down is its auto-repeat and is sent as well. */
+    fun key(scanCode: Int, pressed: Boolean) = enqueue { it.key(scanCode, pressed) }
+
+    /** Capture ended or a device went away, so no button or key is held any more. */
     fun releaseAll() = enqueue { it.releaseAll() }
 
     private inline fun enqueue(add: (InputQueue) -> Unit) {

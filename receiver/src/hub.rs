@@ -165,7 +165,8 @@ impl Hub {
         self.note(&format!("input connected from {peer}"));
     }
 
-    pub fn input_disconnected(&mut self, peer: &str, reason: &str, released_buttons: usize) {
+    /// `released` is how many buttons and keys were still down.
+    pub fn input_disconnected(&mut self, peer: &str, reason: &str, released: usize) {
         // A newer connection may already have taken the place of this one.
         if self.input.as_ref().is_some_and(|input| input.peer == peer) {
             self.input = None;
@@ -176,7 +177,7 @@ impl Hub {
             at: Instant::now(),
         });
         self.note(&format!(
-            "input disconnected from {peer}: {reason}, released {released_buttons} buttons"
+            "input disconnected from {peer}: {reason}, released {released} buttons and keys"
         ));
     }
 

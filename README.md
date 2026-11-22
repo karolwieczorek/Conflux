@@ -43,6 +43,6 @@ The project grew out of the need to replace Virtual Desktop, which suffered from
 
 ## Status and next steps
 
-Implementation starts with a test app for Android, whose project is in the [android](android/README.md) folder. Logs from the app are received by the receiver in the [receiver](receiver/README.md) folder. The first experiment is done, and its results are in [docs/stage-1-results.md](docs/stage-1-results.md). Stage 2 is in progress: the app sends mouse input to the receiver in the format described in [docs/input-protocol.md](docs/input-protocol.md).
+Implementation starts with a test app for Android, whose project is in the [android](android/README.md) folder. Logs from the app are received by the receiver in the [receiver](receiver/README.md) folder. The first experiment is done, and its results are in [docs/stage-1-results.md](docs/stage-1-results.md). Stages 2 and 3 are in progress: the app sends mouse and keyboard input to the receiver in the format described in [docs/input-protocol.md](docs/input-protocol.md).
 
 The order of work and the completion criteria for each stage are described in [ROADMAP.md](ROADMAP.md).

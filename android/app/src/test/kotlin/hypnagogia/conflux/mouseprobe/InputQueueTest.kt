@@ -20,6 +20,8 @@ class InputQueueTest {
         queue.scroll(-120, 120)
         queue.releaseAll()
         queue.ping(0x1234)
+        queue.key(30, true)
+        queue.key(100, false)
 
         val expected = bytes(
             1, 0xFB, 0xFF, 0x0C, 0x00,
@@ -28,6 +30,8 @@ class InputQueueTest {
             3, 0x88, 0xFF, 0x78, 0x00,
             4,
             5, 0x34, 0x12,
+            6, 0x1E, 0x00, 1,
+            6, 0x64, 0x00, 0,
         )
         assertArrayEquals(expected, queue.drain())
     }
@@ -51,6 +55,24 @@ class InputQueueTest {
             1, 0x01, 0x00, 0x00, 0x00,
             2, 1, 1,
             1, 0x05, 0x00, 0x00, 0x00,
+        )
+        assertArrayEquals(expected, queue.drain())
+    }
+
+    @Test
+    fun keepsKeysInOrderAndDoesNotMergeRepeats() {
+        val queue = InputQueue()
+        queue.move(1, 0)
+        queue.key(29, true)
+        queue.key(105, true)
+        queue.key(105, true)
+        queue.move(2, 0)
+        val expected = bytes(
+            1, 0x01, 0x00, 0x00, 0x00,
+            6, 0x1D, 0x00, 1,
+            6, 0x69, 0x00, 1,
+            6, 0x69, 0x00, 1,
+            1, 0x02, 0x00, 0x00, 0x00,
         )
         assertArrayEquals(expected, queue.drain())
     }
@@ -92,7 +114,7 @@ class InputQueueTest {
 
     @Test
     fun handshakeIsTheMagicNumberAndTheVersion() {
-        assertArrayEquals(bytes(0x43, 0x46, 0x58, 0x49, 1), InputProtocol.handshake())
+        assertArrayEquals(bytes(0x43, 0x46, 0x58, 0x49, 2), InputProtocol.handshake())
     }
 
     @Test

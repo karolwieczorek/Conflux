@@ -137,7 +137,7 @@ fn show_status(ui: &mut egui::Ui, receiver: &Receiver, hub: &mut Hub, movement_r
             ui.ctx().copy_text(address);
         }
     });
-    row(ui, "Mouse input", |ui| {
+    row(ui, "Input", |ui| {
         ui.checkbox(&mut hub.apply_input, "Control this PC");
         let text = connection_text(hub.input.as_ref(), 0, hub.last_input_disconnect.as_ref());
         ui.add(egui::Label::new(text).truncate());

@@ -54,6 +54,7 @@ class MainActivity : Activity(), InputManager.InputDeviceListener {
     private var scrollVertical = 0f
     private var scrollHorizontal = 0f
     private var buttonState = 0
+    private var keysSent = 0L
     private var rateCount = 0
     private var rateWindowStart = 0L
     private var ratePerSecond = 0f
@@ -156,7 +157,7 @@ class MainActivity : Activity(), InputManager.InputDeviceListener {
             // The app will not see the release of a button that is still down.
             InputLink.releaseAll()
         }
-        captureButton.text = if (hasCapture) "Release mouse" else "Capture mouse"
+        captureButton.text = if (hasCapture) "Release input" else "Capture input"
         // A focused text field would take the captured events away from captureView.
         addressField.isEnabled = !hasCapture
     }
@@ -219,14 +220,36 @@ class MainActivity : Activity(), InputManager.InputDeviceListener {
     }
 
     override fun dispatchKeyEvent(e: KeyEvent): Boolean {
+        val pressed = e.action == KeyEvent.ACTION_DOWN
+        // While input is captured, a physical keyboard types on the PC and not in this app.
+        val forward = captureView.hasPointerCapture() && isPhysicalKeyboard(e) &&
+            (pressed || e.action == KeyEvent.ACTION_UP)
+        if (forward) {
+            InputLink.key(e.scanCode, pressed)
+            if (pressed && e.repeatCount == 0) keysSent++
+        }
+
+        // A key that types a character is logged without saying which one, so
+        // that typed text, passwords included, never reaches a log file.
+        val typesCharacter = e.isPrintingKey || e.keyCode == KeyEvent.KEYCODE_SPACE
         event(
             "KEY",
-            "act=${if (e.action == KeyEvent.ACTION_DOWN) "DOWN" else "UP"} " +
-                "code=${KeyEvent.keyCodeToString(e.keyCode)} scan=${e.scanCode} " +
+            "act=${if (pressed) "DOWN" else "UP"} " +
+                "code=${if (typesCharacter) "(character)" else KeyEvent.keyCodeToString(e.keyCode)} " +
+                "scan=${if (typesCharacter) "-" else e.scanCode.toString()} " +
                 "src=0x${hex(e.source)} dev=${e.deviceId} meta=0x${hex(e.metaState)} " +
-                "repeat=${e.repeatCount} t=${e.eventTime}",
+                "repeat=${e.repeatCount} forwarded=$forward t=${e.eventTime}",
+            show = e.repeatCount == 0,
         )
-        return super.dispatchKeyEvent(e)
+        // A forwarded key is consumed, so that it does nothing on the phone.
+        return forward || super.dispatchKeyEvent(e)
+    }
+
+    /** True for keys of a keyboard connected to the phone, not its own buttons or the on-screen keyboard. */
+    private fun isPhysicalKeyboard(e: KeyEvent): Boolean {
+        val device = e.device ?: return false
+        val external = if (Build.VERSION.SDK_INT >= 29) device.isExternal else !device.isVirtual
+        return external && e.scanCode != 0 && e.isFromSource(InputDevice.SOURCE_KEYBOARD)
     }
 
     // --- Input devices -----------------------------------------------------
@@ -401,6 +424,7 @@ class MainActivity : Activity(), InputManager.InputDeviceListener {
             append(String.format(Locale.ROOT, "Move events: %d (%d samples), %.0f/s\n", moveEvents, moveSamples, ratePerSecond))
             append("Buttons: ").append(buttonNames(buttonState)).append('\n')
             append(String.format(Locale.ROOT, "Scroll: Σvertical=%.1f Σhorizontal=%.1f\n", scrollVertical, scrollHorizontal))
+            append("Key presses sent: ").append(keysSent).append('\n')
             append("Input to PC: ").append(inputStatus()).append('\n')
             append("Logs: ").append(logStatus())
         }
@@ -420,6 +444,7 @@ class MainActivity : Activity(), InputManager.InputDeviceListener {
         moveSamples = 0
         scrollVertical = 0f
         scrollHorizontal = 0f
+        keysSent = 0
         recentLines.clear()
         event("UI", "counters cleared")
     }
@@ -448,7 +473,7 @@ class MainActivity : Activity(), InputManager.InputDeviceListener {
         // Buttons stay unfocusable so that focus, and with it the captured events,
         // remains on captureView.
         captureButton = Button(this).apply {
-            text = "Capture mouse"
+            text = "Capture input"
             isAllCaps = false
             isFocusable = false
             setOnClickListener { toggleCapture() }
