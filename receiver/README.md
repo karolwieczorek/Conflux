@@ -56,6 +56,10 @@ Limitations:
 - The secure desktop of the UAC prompt and the lock screen are not captured.
 - Protected video shows up black.
 
+## Version
+
+The title of the window names the version of the receiver, and the first line of every log file does too. The app asks the receiver for it and shows it next to the PC, in the way described in [docs/info-protocol.md](../docs/info-protocol.md). What the numbers mean is in [docs/versioning.md](../docs/versioning.md).
+
 ## Window
 
 The top of the window shows the connection:
@@ -74,6 +78,6 @@ The event list shows everything the phone logged except movement, button and whe
 
 ## Log files
 
-Each run creates a file `logs\conflux-YYYYMMDD-HHMMSS.log` named after the local time. A line of the file is the receive time on the PC in milliseconds since the Unix epoch, a tab, and the line as received from the phone. Lines with `#` after the receive time are the receiver's own notes: connections and disconnections of both channels and gaps in the numbering. Input itself is not written to the file.
+Each run creates a file `logs\conflux-YYYYMMDD-HHMMSS.log` named after the local time. A line of the file is the receive time on the PC in milliseconds since the Unix epoch, a tab, and the line as received from the phone. Lines with `#` after the receive time are the receiver's own notes: its version and port at the start, connections and disconnections of the channels, and gaps in the numbering. Input itself is not written to the file.
 
 The receiver reports a gap when the `seq` number of the next line is greater than the previous one plus one. A number lower than the previous one means the app was restarted and is not reported.

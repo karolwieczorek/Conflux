@@ -21,7 +21,7 @@ use crate::monitors::{self, Monitor};
 
 /// The first bytes of an image connection.
 pub const MAGIC: [u8; 4] = *b"CFXV";
-const VERSION: u8 = 2;
+pub const VERSION: u8 = 2;
 
 const CONFIG: u8 = 1;
 const FRAME: u8 = 2;

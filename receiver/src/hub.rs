@@ -19,6 +19,13 @@ const MAX_EVENTS: usize = 2_000;
 /// How long a new connection may take to send the bytes that identify it.
 const FIRST_BYTES_TIMEOUT: Duration = Duration::from_secs(5);
 
+/// The version of this receiver, without the `v` it is written with.
+pub const VERSION: &str = env!("CARGO_PKG_VERSION");
+
+/// Starts a connection that asks what this receiver is, described in
+/// docs/info-protocol.md.
+const INFO_MAGIC: [u8; 4] = *b"CFXQ";
+
 /// A line worth showing: anything from the phone except movement, plus the
 /// receiver's own notes (tag `#`), lines it could not parse (tag `?`) and
 /// button and wheel input (tag `INPUT`).
@@ -378,8 +385,8 @@ fn handle_client(mut stream: TcpStream, hub: &Mutex<Hub>) {
         .map(|address| address.to_string())
         .unwrap_or_else(|_| "?".to_string());
 
-    // Logs, input and image requests arrive on the same port. Input and image
-    // connections start with a magic number, a log connection with a line of text.
+    // Everything arrives on the same port. Input, image and info connections
+    // start with a magic number, a log connection with a line of text.
     let mut first = [0u8; input::MAGIC.len()];
     let _ = stream.set_read_timeout(Some(FIRST_BYTES_TIMEOUT));
     if let Err(error) = stream.read_exact(&mut first) {
@@ -392,9 +399,33 @@ fn handle_client(mut stream: TcpStream, hub: &Mutex<Hub>) {
         input::run(stream, &peer, hub);
     } else if first == video::MAGIC {
         video::run(stream, &peer, hub);
+    } else if first == INFO_MAGIC {
+        answer_info(stream);
     } else {
         receive_logs(Cursor::new(first).chain(stream), &peer, hub);
     }
+}
+
+/// Tells the phone what this receiver is and ends the connection. It is not
+/// noted in the log, because the app asks on every connect.
+fn answer_info(mut stream: TcpStream) {
+    // The byte after the magic number is the version of the question. There
+    // is one so far, and a later one must still be content with this answer.
+    let mut version = [0u8; 1];
+    let _ = stream.set_read_timeout(Some(FIRST_BYTES_TIMEOUT));
+    if stream.read_exact(&mut version).is_ok() {
+        let _ = stream.write_all(info_line().as_bytes());
+    }
+}
+
+/// The answer to an info connection: the version of the receiver and of the
+/// protocols it speaks.
+fn info_line() -> String {
+    format!(
+        "receiver={VERSION} input={} image={}\n",
+        input::VERSION,
+        video::VERSION
+    )
 }
 
 fn receive_logs(source: impl Read, peer: &str, hub: &Mutex<Hub>) {
@@ -442,6 +473,15 @@ mod tests {
 
     fn line(seq: u64, tag: &str, message: &str) -> Vec<u8> {
         format!("{seq}\t1795312345678\t100\t{tag}\t{message}").into_bytes()
+    }
+
+    #[test]
+    fn info_names_the_receiver_and_its_protocols() {
+        // The app reads the same line in ReceiverInfo.kt.
+        assert_eq!(
+            info_line(),
+            format!("receiver={} input=2 image=2\n", env!("CARGO_PKG_VERSION"))
+        );
     }
 
     #[test]

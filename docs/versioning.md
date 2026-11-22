@@ -27,8 +27,14 @@ The protocols keep version numbers of their own, which the two sides compare whe
 
 ## Where the version is kept
 
-- **The Android app:** `versionName` in `android/app/build.gradle.kts`. The app sends it in the `SESSION` line of its logs. `versionCode` next to it is a number Android needs to tell a newer build from an older one. It grows by one with every version and means nothing else.
+- **The Android app:** `versionName` in `android/app/build.gradle.kts`. `versionCode` next to it is a number Android needs to tell a newer build from an older one. It grows by one with every version and means nothing else.
 - **The receiver:** `version` in `receiver/Cargo.toml`.
+
+## Where the version is shown
+
+- **The Android app** shows its version at the top of the controls and at the end of the connections panel, and sends it in the `SESSION` line of its logs.
+- **The receiver** shows its version in the title of its window and writes it as the first line of every log file.
+- **The app shows the version of every receiver it is connected to**, next to the PC. It asks the receiver for it, as described in [info-protocol.md](info-protocol.md), and says so when the receiver's `X.Y` differs from its own.
 
 ## Versions before this scheme
 

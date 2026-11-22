@@ -15,7 +15,7 @@ class ProbeApp : Application() {
             previousHandler?.uncaughtException(thread, error)
         }
 
-        val version = packageManager.getPackageInfo(packageName, 0).versionName
+        version = packageManager.getPackageInfo(packageName, 0).versionName ?: "?"
         RemoteLog.log(
             "SESSION",
             "start app=$version manufacturer=\"${Build.MANUFACTURER}\" model=\"${Build.MODEL}\" " +
@@ -29,5 +29,9 @@ class ProbeApp : Application() {
     companion object {
         const val PREFS = "probe"
         const val KEY_IMAGE_ENABLED = "image_enabled"
+
+        /** The version of this app, without the `v` it is written with. */
+        var version = "?"
+            private set
     }
 }

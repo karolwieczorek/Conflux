@@ -6,7 +6,7 @@ How the Android app sends mouse and keyboard input to the Windows receiver, whic
 
 Input travels over its own TCP connection, separate from the log connection, so that logging cannot delay the cursor. Both connections go to the same port of the receiver, 47800 by default. One port means one address to enter in the app and one firewall rule.
 
-The receiver tells the two apart by the first four bytes. An input connection starts with the bytes `CFXI`. Anything else is a log connection, which starts with a line of text.
+The receiver tells the two apart by the first four bytes. An input connection starts with the bytes `CFXI`. Anything else is a log connection, which starts with a line of text. The same port also takes the image connection of the [image protocol](image-protocol.md), which starts with `CFXV`, and the question of the [info protocol](info-protocol.md), which starts with `CFXQ`.
 
 TCP was chosen because button presses and releases must arrive, and arrive in order. Both ends turn on `TCP_NODELAY`, so small messages are sent at once. Whether delays on Wi-Fi make a different transport necessary is to be judged from the round-trip times the app measures.
 

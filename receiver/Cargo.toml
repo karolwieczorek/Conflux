@@ -1,6 +1,6 @@
 [package]
 name = "conflux-receiver"
-version = "0.1.0"
+version = "0.1.1"
 edition = "2024"
 description = "Receives mouse input and logs from the Conflux Android app over TCP"
 publish = false

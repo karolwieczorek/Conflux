@@ -1,0 +1,36 @@
+# Info protocol
+
+How the Android app asks a receiver what it is. The app shows the answer next to every PC it is connected to, so that an old copy of the receiver on another PC can be told from a current one. The versions themselves are explained in [versioning.md](versioning.md).
+
+## Transport
+
+The question has its own short TCP connection, opened by the phone to the same port as everything else, 47800 by default. It starts with the bytes `CFXQ`.
+
+It is a connection of its own, and not a message on the input connection, so that asking does not change the [input protocol](input-protocol.md). An app that asks and a receiver that does not know the question still work together.
+
+## Messages
+
+After `CFXQ` the phone sends one byte with the version of the question, currently `1`.
+
+The receiver answers with one line of UTF-8 text that ends in `\n`, and closes the connection. The line holds `key=value` pairs separated by spaces:
+
+```
+receiver=0.1.1 input=2 image=2
+```
+
+| Key | Meaning |
+|---|---|
+| `receiver` | The version of the receiver, without the `v` |
+| `input` | The version of the input protocol it speaks |
+| `image` | The version of the image protocol it speaks |
+
+## Rules for the receiver
+
+- Answer every version of the question with this line. A later question may ask for more, but must still be content with it.
+- Add new keys at will, and never change the meaning of a key.
+
+## Rules for the phone
+
+- Ask after the input connection to a PC is made, and again after every reconnect, because the receiver may have been replaced in between.
+- Skip keys it does not know.
+- Treat no answer within two seconds as a receiver that does not say its version, and go on. Receivers before v0.1.1 take the connection for a log connection and never answer.

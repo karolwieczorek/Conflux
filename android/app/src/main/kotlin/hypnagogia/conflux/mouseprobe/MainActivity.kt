@@ -360,8 +360,22 @@ class MainActivity : Activity(), InputManager.InputDeviceListener {
         // The marked PC is the active one: it gets the input.
         (if (pc === Pcs.active) "> " else "  ") + "PC ${pc.number}  ${pc.endpoint}" +
             (if (pc === Pcs.logPc) "  (logs)\n" else "\n") +
+            "    receiver: ${receiverStatus(pc)}\n" +
             "    input: ${inputStatus(pc)}\n" +
             "    image: ${imageStatus(pc)}"
+
+    private fun receiverStatus(pc: Pc): String {
+        val info = pc.input.receiver
+        return when {
+            pc.input.state != InputLink.State.CONNECTED -> "–"
+            info == null && !pc.input.receiverAsked -> "asking"
+            // A receiver from before v0.1.1 does not know the question.
+            info == null -> "does not say its version"
+            ReceiverInfo.sameSeries(info.version, ProbeApp.version) -> "v${info.version}"
+            // docs/versioning.md: only the same X.Y is sure to work together.
+            else -> "v${info.version}, this app is v${ProbeApp.version}: update the older one"
+        }
+    }
 
     private fun inputStatus(pc: Pc): String = when (pc.input.state) {
         InputLink.State.CONNECTING -> "connecting" + (pc.input.lastError?.let { " ($it)" } ?: "")
@@ -475,6 +489,7 @@ class MainActivity : Activity(), InputManager.InputDeviceListener {
         }
         val active = Pcs.active
         statusView.text = buildString {
+            append("Conflux Mouse Probe v").append(ProbeApp.version).append('\n')
             append("Capture: ")
             append(if (captureView.hasPointerCapture()) "ON" else "off")
             append("   window focus: ").append(if (hasWindowFocus()) "yes" else "no").append('\n')
@@ -743,6 +758,9 @@ class MainActivity : Activity(), InputManager.InputDeviceListener {
             row.addView(listButton("Forget") { Pcs.forget(endpoint) })
             connectionsList.addView(row)
         }
+
+        connectionsList.addView(listHeading("This app"))
+        connectionsList.addView(listText("Conflux Mouse Probe v${ProbeApp.version}"))
     }
 
     private fun listHeading(text: String) = TextView(this).apply {

@@ -32,10 +32,12 @@ A further button opens the accessibility settings of the phone. It is shown only
 ### Connections
 
 - **Join**, next to the address field, connects to the PC at the address entered as `host` or `host:port`. The default port is 47800. The PCs that are joined stay as they are.
-- **Joined** lists the PCs the app is connected to, each with the state of its input connection, the round trip of the last ping and the state of its image. **Leave** ends the connections to that PC only. **Control** makes it the active PC. **Logs** sends the logs of the app to that PC from then on; the PC that gets them is marked `(logs)`.
+- **Joined** lists the PCs the app is connected to, each with the version of its receiver, the state of its input connection, the round trip of the last ping and the state of its image. **Leave** ends the connections to that PC only. **Control** makes it the active PC. **Logs** sends the logs of the app to that PC from then on; the PC that gets them is marked `(logs)`.
 - **History** lists every address that was joined before and is not joined now. **Join** connects to it again without typing, and **Forget** removes it from the list.
 
 The joined PCs are remembered, and the app joins them again when it is started.
+
+The version of a receiver is what the receiver answers when the app asks it, as described in [docs/info-protocol.md](../docs/info-protocol.md). A receiver from before v0.1.1 does not answer, and the app then says that it does not say its version. When the first two numbers of the receiver's version differ from those of the app, the app says that the older of the two is to be updated, which follows from [docs/versioning.md](../docs/versioning.md). The version of the app itself is at the end of the panel and at the top of the controls.
 
 **PC 1: switch**, in the other bottom corner, appears while more than one PC is joined. It names the active PC and makes the next one active.
 
@@ -109,7 +111,7 @@ seq    wall clock [ms]    time since boot [µs]    tag    message
 | `FOCUS` | Window focus change |
 | `LIFECYCLE` | Activity state change |
 | `NET` | Connection to and disconnection from the receiver, for logs |
-| `INPUT` | Connection and disconnection of the input channel of a PC, and the round trip of its pings, summarised every ten pings |
+| `INPUT` | Connection and disconnection of the input channel of a PC, the version its receiver reported, and the round trip of its pings, summarised every ten pings |
 | `CRASH` | Uncaught exception, line by line |
 
 Mouse events have the fields `act` (action), `src` (source), `dev` (device id), `t` (event time in ms, from Android 14 also `tn` in ns), `x`, `y`, `relx`, `rely`, `btn` (button state) and optionally `ab` (the button the action refers to), `vscroll`, `hscroll` and `hist`. The `hist` field holds the earlier samples of the same batch as `time:x:y`.

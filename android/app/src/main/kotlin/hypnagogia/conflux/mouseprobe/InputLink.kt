@@ -40,6 +40,16 @@ class InputLink(private val label: String, private val endpoint: RemoteLog.Endpo
     var roundTripMs = -1f
         private set
 
+    /** What the receiver said about itself. Null before it answered, and when it does not answer. */
+    @Volatile
+    var receiver: ReceiverInfo? = null
+        private set
+
+    /** True once the receiver of this connection answered or failed to. */
+    @Volatile
+    var receiverAsked = false
+        private set
+
     @Volatile
     private var closed = false
 
@@ -109,6 +119,8 @@ class InputLink(private val label: String, private val endpoint: RemoteLog.Endpo
                 } catch (_: IOException) {
                 }
                 roundTripMs = -1f
+                receiver = null
+                receiverAsked = false
                 if (connected) RemoteLog.log("INPUT", "disconnected $label reason=\"${lastError ?: "requested"}\"")
             }
 
@@ -127,6 +139,7 @@ class InputLink(private val label: String, private val endpoint: RemoteLog.Endpo
         state = State.CONNECTED
         RemoteLog.log("INPUT", "connected $label to=$endpoint")
         thread(name = "input-link-replies $label", isDaemon = true) { readReplies(socket) }
+        thread(name = "input-link-info $label", isDaemon = true) { askReceiver(socket) }
 
         var nextPingAt = SystemClock.elapsedRealtime()
         while (!closed && !socket.isClosed) {
@@ -144,6 +157,24 @@ class InputLink(private val label: String, private val endpoint: RemoteLog.Endpo
             }
             if (bytes.isNotEmpty()) out.write(bytes)
         }
+    }
+
+    /**
+     * Asks the receiver for its version over a connection of its own, so that
+     * a receiver that does not know the question keeps the input connection.
+     * [socket] is the input connection the answer belongs to.
+     */
+    private fun askReceiver(socket: Socket) {
+        val info = ReceiverInfo.ask(endpoint)
+        // The answer is of no use once the input connection it was for is gone.
+        if (socket.isClosed) return
+        receiver = info
+        receiverAsked = true
+        RemoteLog.log(
+            "INPUT",
+            "receiver $label version=${info?.version ?: "unknown"} input_protocol=${info?.inputProtocol} " +
+                "image_protocol=${info?.imageProtocol}",
+        )
     }
 
     /**

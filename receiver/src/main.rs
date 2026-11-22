@@ -77,6 +77,12 @@ fn start(args: impl Iterator<Item = String>) -> Result<Receiver, String> {
 
     let mut hub = Hub::new(Box::new(file));
     hub.video_encoder = options.video_encoder;
+    // The first line of every log file says which receiver wrote it.
+    hub.note(&format!(
+        "receiver v{} listening on port {}",
+        hub::VERSION,
+        options.port
+    ));
     let hub = Arc::new(Mutex::new(hub));
     hub::serve(listener, Arc::clone(&hub));
     Ok(Receiver {

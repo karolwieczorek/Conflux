@@ -13,7 +13,7 @@ use crate::system_input::SystemInput;
 
 /// The first bytes of an input connection, which tell it apart from logs.
 pub const MAGIC: [u8; 4] = *b"CFXI";
-const VERSION: u8 = 2;
+pub const VERSION: u8 = 2;
 
 /// The phone pings twice a second, so this much silence means it is gone.
 const SILENCE_LIMIT: Duration = Duration::from_secs(2);

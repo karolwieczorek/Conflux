@@ -18,14 +18,14 @@ const BLUE: Color32 = Color32::from_rgb(90, 160, 230);
 const PURPLE: Color32 = Color32::from_rgb(170, 130, 220);
 const TEAL: Color32 = Color32::from_rgb(70, 190, 190);
 
-const CONNECT_HINT: &str = "Enter this address in the app and tap Connect. The phone must be \
+const CONNECT_HINT: &str = "Enter this address in the app under Connections and tap Join. The phone must be \
 on the same network as this PC. If the app stays on \"connecting\", allow Conflux Receiver \
 through the firewall of this PC for private networks.";
 
 pub fn run(startup: Result<Receiver, String>) -> eframe::Result {
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
-            .with_title("Conflux Receiver")
+            .with_title(format!("Conflux Receiver v{}", hub::VERSION))
             .with_inner_size([920.0, 640.0])
             .with_min_inner_size([560.0, 380.0]),
         ..Default::default()
