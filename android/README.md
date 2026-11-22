@@ -39,7 +39,10 @@ The joined PCs are remembered, and the app joins them again when it is started.
 
 The version of a receiver is what the receiver answers when the app asks it, as described in [docs/info-protocol.md](../docs/info-protocol.md). A receiver from before v0.1.1 does not answer, and the app then says that it does not say its version. When the first two numbers of the receiver's version differ from those of the app, the app says that the older of the two is to be updated, which follows from [docs/versioning.md](../docs/versioning.md). The version of the app itself is at the end of the panel and at the top of the controls.
 
-**PC 1: switch**, in the other bottom corner, appears while more than one PC is joined. It names the active PC and makes the next one active.
+Two more buttons stay on top, in the other bottom corner, so that they can be used while the screen of the PC fills the window:
+
+- **Switch PC** appears while more than one PC is joined. It makes the next PC the active one.
+- **Switch screen** appears while the image is on and the active PC has more than one monitor. It moves on to the next monitor, like the button in the controls.
 
 ### Status
 
@@ -53,7 +56,7 @@ The connections to all joined PCs stay open. Joining or leaving one PC does not 
 
 A switch makes another PC the active one. It closes and opens no connection: the input goes to the other PC from then on, and the images swap places. There are three ways to switch:
 
-- the **PC 1: switch** button, by touch, which moves on to the next PC and after the last to the first,
+- the **Switch PC** button, by touch, which moves on to the next PC and after the last to the first,
 - the Scroll Lock key, while input is captured, which does the same,
 - **Control** next to a PC in the connections panel.
 

@@ -48,6 +48,7 @@ class MainActivity : Activity(), InputManager.InputDeviceListener {
     private lateinit var screenButton: Button
     private lateinit var monitorButton: Button
     private lateinit var switchButton: Button
+    private lateinit var screenSwitchButton: Button
     private lateinit var captureButton: Button
     private lateinit var addressField: EditText
     private lateinit var eventLog: TextView
@@ -530,7 +531,7 @@ class MainActivity : Activity(), InputManager.InputDeviceListener {
                 "(${shown.width}x${shown.height}): show the next one"
         }
         switchButton.visibility = if (Pcs.list.size > 1) View.VISIBLE else View.GONE
-        if (active != null) switchButton.text = "PC ${active.number}: switch"
+        screenSwitchButton.visibility = monitorButton.visibility
         shortcutButton.visibility = if (KeyCaptureService.running) View.GONE else View.VISIBLE
         if (recentDirty) {
             eventLog.text = recentLines.joinToString("\n")
@@ -679,19 +680,11 @@ class MainActivity : Activity(), InputManager.InputDeviceListener {
         // Always on top, so that a panel can be brought back by touch after
         // the image took the window. Touching the button of the panel that is
         // shown puts it away.
-        val connectionsButton = Button(this).apply {
-            text = "Connections"
-            isAllCaps = false
-            isFocusable = false
-            alpha = 0.7f
-            setOnClickListener { showPanel(if (panel == Panel.CONNECTIONS) Panel.NONE else Panel.CONNECTIONS) }
+        val connectionsButton = overlayButton("Connections") {
+            showPanel(if (panel == Panel.CONNECTIONS) Panel.NONE else Panel.CONNECTIONS)
         }
-        val controlsButton = Button(this).apply {
-            text = "Controls"
-            isAllCaps = false
-            isFocusable = false
-            alpha = 0.7f
-            setOnClickListener { showPanel(if (panel == Panel.CONTROLS) Panel.NONE else Panel.CONTROLS) }
+        val controlsButton = overlayButton("Controls") {
+            showPanel(if (panel == Panel.CONTROLS) Panel.NONE else Panel.CONTROLS)
         }
         val panelButtons = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -699,14 +692,18 @@ class MainActivity : Activity(), InputManager.InputDeviceListener {
             addView(controlsButton, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
         }
 
-        // Always on top as well, so that the PC can be switched by touch while
-        // the image covers the window. Shown only with more than one PC.
-        switchButton = Button(this).apply {
-            isAllCaps = false
-            isFocusable = false
-            visibility = View.GONE
-            alpha = 0.7f
-            setOnClickListener { Pcs.switchToNext("touch") }
+        // Always on top as well, so that the PC and its monitor can be
+        // switched by touch while the image covers the window. The first is
+        // shown only with more than one PC, the second only while the image
+        // is on and the active PC has more than one monitor.
+        switchButton = overlayButton("Switch PC") { Pcs.switchToNext("touch") }
+        switchButton.visibility = View.GONE
+        screenSwitchButton = overlayButton("Switch screen") { showNextMonitor() }
+        screenSwitchButton.visibility = View.GONE
+        val switchButtons = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            addView(switchButton, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
+            addView(screenSwitchButton, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
         }
 
         // From the bottom up: the images, the transparent capture target, the
@@ -719,12 +716,29 @@ class MainActivity : Activity(), InputManager.InputDeviceListener {
             addView(controls, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
             addView(connections, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
             addView(panelButtons, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.BOTTOM or Gravity.END))
-            addView(switchButton, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.BOTTOM or Gravity.START))
+            addView(switchButtons, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.BOTTOM or Gravity.START))
             addOnLayoutChangeListener { _, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom ->
                 if (right - left != oldRight - oldLeft || bottom - top != oldBottom - oldTop) layoutImages()
             }
         }
         return root
+    }
+
+    /**
+     * A button that stays on top of the image and the panels. It is compact,
+     * so that four of them fit side by side on a phone held upright, and
+     * see-through, because it covers a piece of the PC screen.
+     */
+    private fun overlayButton(text: String, onClick: () -> Unit) = Button(this).apply {
+        this.text = text
+        isAllCaps = false
+        isFocusable = false
+        alpha = 0.7f
+        textSize = 12f
+        minWidth = 0
+        minimumWidth = 0
+        setPadding(dp(8), paddingTop, dp(8), paddingBottom)
+        setOnClickListener { onClick() }
     }
 
     // --- Panels ------------------------------------------------------------
