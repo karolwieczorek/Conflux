@@ -1,6 +1,6 @@
 # Conflux Mouse Probe
 
-The Android app of [ROADMAP.md](../ROADMAP.md). It captures a physical mouse and keyboard connected to the phone and sends their input to the [receiver](../receiver/README.md) on the PC, which is stages 2 and 3. It also shows the mouse events it receives, with and without pointer capture, and sends them to the PC as logs, which was stage 1.
+The Android app of [ROADMAP.md](../ROADMAP.md). It captures a physical mouse and keyboard connected to the phone and sends their input to the [receiver](../receiver/README.md) on the PC, which is stages 2 and 3. It shows the image of the PC that the receiver sends, which is stage 4. It also shows the mouse events it receives, with and without pointer capture, and sends them to the PC as logs, which was stage 1.
 
 ## Building
 

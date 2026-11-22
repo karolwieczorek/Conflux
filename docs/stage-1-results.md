@@ -83,4 +83,4 @@ Three more times capture ended while the window had focus and with no lifecycle 
 - The record of an uncaught exception reaching the PC.
 - Whether capture can end on its own while the window has focus.
 - Delivery delay.
-- Other phones and Android versions. The Quest 3 is stage 4.
+- Other phones and Android versions. The Quest 3 is stage 5.

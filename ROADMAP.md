@@ -149,4 +149,4 @@ For measurements we assume about 30–60 FPS for the desktop stream of the activ
 
 We make each decision in the stage that provides the data needed to assess it. Settled so far: Kotlin for the Android app, Rust with egui for the Windows side, and TCP for input, whose round trip measured 4 to 7 ms while the mouse was moving.
 
-The next task is the PC screen on Android. Stages 2 and 3 work and each has a few open edge cases, listed above.
+Stages 2 to 4 work and each has a few open items, listed above. The next stage is the Quest 3.

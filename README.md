@@ -23,7 +23,7 @@ The main work area has a fixed position in space. When the active PC changes, th
 The Android app connects a phone to one Windows PC. It has two parts that work independently of each other:
 
 - **Remote input.** A physical mouse and keyboard connected to the phone control the PC. This works today.
-- **Remote image.** The app shows the screen of the PC. This is the next stage.
+- **Remote image.** The app shows the screen of the PC. This works today too.
 
 Used together they make the phone a remote desktop. Input alone makes it a bridge for a mouse and keyboard, for example while the image is watched in the headset through another program. Image alone makes it a second view of the PC.
 
@@ -42,6 +42,7 @@ The project grew out of the need to replace Virtual Desktop, which suffered from
 The Android app is in the [android](android/README.md) folder and the Windows side in the [receiver](receiver/README.md) folder.
 
 - Mouse and keyboard input from the phone controls the PC, including system shortcuts. The format is described in [docs/input-protocol.md](docs/input-protocol.md), and the results of the first experiment are in [docs/stage-1-results.md](docs/stage-1-results.md).
-- The image of the PC on the phone is next.
+- The app shows the image of one monitor of the PC, chosen in the app. The format and the measurements behind it are in [docs/image-protocol.md](docs/image-protocol.md).
+- The Quest 3 is the next stage.
 
 The order of work and the completion criteria for each stage are described in [ROADMAP.md](ROADMAP.md).
