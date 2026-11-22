@@ -44,8 +44,11 @@ To begin with, logs are lines of text sent over TCP, and the PC address is typed
 - [x] Show the connection state.
 - [ ] Allow reconnecting without leaving buttons pressed.
 - [ ] Describe how to run it and the limitations observed in tests on Windows 11.
+- [ ] Let input from the phone work with the On-Screen Keyboard and Task Manager, which block it today.
 
 **Done when:** the PC monitor shows that the mouse connected to the phone can point, click, drag and scroll. If the connection drops during a drag, the button is released. After capture is turned off, the mouse operates the phone again.
+
+Observed on Windows 11: the On-Screen Keyboard and Task Manager block the input sent from the phone, the mouse as well as the keyboard. Both run with higher privileges than the receiver, and Windows does not let a program inject input into the windows of a more privileged one. Starting the receiver as administrator is the first thing to try. It has not been tried yet.
 
 This stage does not cover image streaming, a physical keyboard, the Quest or ALVR integration.
 
