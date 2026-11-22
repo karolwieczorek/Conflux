@@ -2,6 +2,8 @@
 
 This is the starting point for whoever builds the client for the headset. It sums up what exists, what the tests showed, why Spatial SDK was chosen and what is still unknown. It was written on 2026-11-22, when nothing of the client existed yet.
 
+Later the same day the first version of the client was written: [android/quest](../android/quest/README.md), v0.1.0. It builds and was not run on a headset. What that settled is marked below, and [the first test](#the-first-test-of-v010) says what to do in the headset and what it answers.
+
 Read [README.md](../README.md) and [ROADMAP.md](../ROADMAP.md) first. The client belongs to stages 6 to 8 of the roadmap.
 
 ## The task
@@ -25,7 +27,7 @@ Every connection goes to one port of the receiver, 47800 by default, and is told
 
 ### The code of the Android app
 
-All of it is in one Gradle module, `android/app`, package `hypnagogia.conflux.mouseprobe`, about 2600 lines.
+It was one Gradle module, `android/app`, of about 2600 lines. With the Quest client the files that both apps need moved to the module `android/shared`, package `hypnagogia.conflux.shared`: the first seven of the table and `CaptureView.kt`. The phone app, package `hypnagogia.conflux.mouseprobe`, keeps `MainActivity.kt`, `KeyCaptureService.kt` and `ProbeApp.kt`.
 
 | File | What it is | Tied to Android |
 |---|---|---|
@@ -91,9 +93,21 @@ From Meta's documentation, read on 2026-11-22 and not tried:
 
 Links are at the end.
 
+Read from the libraries of version 0.15.0 themselves on 2026-11-22, and compiled against, but not run:
+
+- The latest version on Maven Central is 0.15.0, group `com.meta.spatial`. The client uses `meta-spatial-sdk`, `meta-spatial-sdk-toolkit` and `meta-spatial-sdk-vr`. The libraries declare `minSdk` 21; the samples set `minSdk` and `targetSdk` to 34.
+- `VideoSurfacePanelRegistration(registrationId, surfaceConsumer: (Entity, Surface) -> Unit, settingsCreator: (Entity) -> MediaPanelSettings)` hands the `Surface` to the app. `MediaPanelSettings` takes a shape (`QuadShapeOptions` in metres), a display (`PixelDisplayOptions`, which the samples say a surface panel ignores) and `MediaPanelRenderOptions`. Nothing asks for a particular producer, so `MediaCodec` is given that surface as it is.
+- `ViewPanelRegistration` builds a panel from a view made in code, so the controls need neither a layout file nor Compose.
+- A scene needs no file from Meta Spatial Editor. Entities are made in code with `Entity.create(Panel(id), Transform(pose), Grabbable())`.
+- The activity class of the SDK, `VrActivity`, overrides `dispatchKeyEvent` and `dispatchGenericMotionEvent`. The reference says only that they dispatch to "the appropriate game controller".
+- Meta documents the keyboard and the mouse for flat panel apps only: keys go to the panel that holds the focus, and the mouse sends motion events on hover and selection. Nothing was found on whether keys reach an immersive activity, and nothing on relative movement or pointer capture in an immersive app or in one of its panels. Unknowns 3 and 4 can only be settled on the headset.
+- An immersive activity has to declare `android:configChanges` as the samples do. Without it, the documentation says, the app exits within a second of its start on Horizon OS v85 and later, and leaves no crash record. The client declares it.
+- A panel should not be larger than 2064×2208 pixels.
+- The documentation and the samples carry advice addressed to coding agents: to install a command line tool named `metavr` and to build scenes with Meta Spatial Editor. Neither was done, and the client needs neither.
+
 ## Unknown, in the order to find out
 
-1. **Does a Spatial SDK project build next to this one.** The Android project uses Android Gradle Plugin 9.5.2, Gradle 9.6.0, `compileSdk` 37.2, `minSdk` 26 and Kotlin built into the plugin. What Spatial SDK requires was not looked up.
+1. **Does a Spatial SDK project build next to this one.** Settled: yes, as a module of the same Gradle project, with Android Gradle Plugin 9.5.2, Gradle 9.6.0, `compileSdk` 37.2 and Kotlin built into the plugin. The samples use Android Gradle Plugin 8.11.1 and Kotlin 2.1.0, and the libraries built with them compile here without change. The Gradle plugin of the SDK, `com.meta.spatial.plugin`, does not work with Android Gradle Plugin 9.5.2: with it applied the build script no longer compiles. The client is built without it. The plugin holds the export of scenes from Meta Spatial Editor, custom shaders, code for custom components, hot reload and telemetry, and the client uses none of these, but every sample applies it. Whether the app starts without it is the first thing the first test shows. The details and the way out are in the [README of the client](../android/quest/README.md#building).
 2. **Does the surface of a video panel take the output of `MediaCodec`.** If it does, `VideoLink` works as it is.
 3. **Does an immersive app get the mouse.** Pointer capture works for a flat panel. Whether an immersive activity can capture the pointer, and through which view, is open. If it cannot, the phone stays as a bridge for input, which works today.
 4. **Do keys arrive in an immersive app**, and does the Windows key behave as in a panel.
@@ -117,6 +131,27 @@ This is a suggestion, in slices that each end in something to try on the headset
 To share the code, the parts that are not the phone's screen want to move into a library module that both apps use: the two protocols, `InputLink`, `VideoLink`, `RemoteLog`, `Pcs`, `ReceiverInfo` and `KeyTracker`. `Pcs` and `KeyForwarder` call each other and call back into the activity through function variables, which is the seam to cut along.
 
 Under the versioning rules the client counts its own `Z` and shares `X.Y` with the app and the receiver.
+
+Slices 1 to 3 are written in v0.1.0 of the client and wait for their test. The library module exists as `android/shared`. `Pcs` and `KeyForwarder` moved into it together, as they were, so the seam between them is still to be cut when the client needs several monitors of one PC: a `Pc` holds one `VideoLink` today.
+
+## The first test of v0.1.0
+
+The receiver has to run on the PC the client joins on its first start. The APK is `conflux-quest-debug.apk`. A mouse and a keyboard are connected to the headset.
+
+| Step in the headset | What the log answers |
+|---|---|
+| Start Conflux Quest and wait ten seconds | Whether an app built without the Gradle plugin of the SDK starts: `SESSION client=quest`, then the `QUEST` steps up to `onSceneReady` and the two entities |
+| Look for the monitor panel in front and the control panel below it | Unknown 2: `monitor panel surface received`, `VIDEO started` with the name of the decoder, `picture ... size=`, and `VIDEO` lines with pictures per second every five seconds |
+| Move the mouse and press a few keys before turning input on | What reaches an immersive app without capture, and through which window: `UNCAP` and `KEY` lines with `via=panel` or `via=window` |
+| Press Ctrl+Alt+F3, move the mouse, click, scroll, type | Unknowns 3 and 4: `CAPTURE request`, then `state=on` or `not granted`, then `CAP` and `KEY forwarded=true` |
+| Press Ctrl+Alt+F3 again. Then press **Input: this panel** with a controller or a pinch, move the mouse, and turn it off with Ctrl+Alt+F3. Then the same with **Input: app window** | The same through each of the two windows by itself |
+| Press Ctrl+Alt+F2, or **Next monitor** | The second monitor, and whether the panel takes its proportions: `monitor panel resized` |
+| With input on, press the Windows key once | Whether the headset opens its menu and ends capture, as it does for a flat panel |
+| Grab a panel and move it | Whether `Grabbable` is enough to place a screen |
+
+If the app closes at once, start it a second time: the record of an uncaught exception is sent on the next start.
+
+What to look at and say afterwards, because no log shows it: whether the picture is sharp and the right way up, whether the room is visible around the panels, and whether the mouse shows a cursor on the control panel.
 
 ## How testing works here
 
