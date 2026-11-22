@@ -12,6 +12,8 @@ $env:JAVA_HOME = "$env:ProgramFiles\Android\Android Studio\jbr"; .\gradlew.bat a
 
 The APK is created at `app\build\outputs\apk\debug\app-debug.apk`. In Android Studio, open the `android` folder and choose `Build > Generate App Bundles or APKs > Generate APKs`.
 
+To have every build copy the APK somewhere else, for example to a folder synced to the phone, add `apk.copy.dir=<folder>` to `local.properties`. Backslashes and colons in the path are written with a backslash in front, as in `sdk.dir`.
+
 Tool versions: Android Gradle Plugin 9.5.2 with built-in Kotlin support, Gradle 9.6.0, `minSdk` 26, `compileSdk` 37.2.
 
 ## Usage
