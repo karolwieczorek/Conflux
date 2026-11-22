@@ -76,7 +76,10 @@ class MainActivity : Activity(), InputManager.InputDeviceListener {
     // The images of the PCs. Every PC has a view of its own, and its image is
     // shown when the user turned the image on and the view has a surface.
     private var imageEnabled = false
-    private val imageViews = HashMap<Pc, TextureView>()
+    private val imageViews = HashMap<Pc, FrameLayout>()
+
+    /** Lies over the picture of a PC while there is none to show, and says why. */
+    private val imageNotes = HashMap<Pc, TextView>()
     private val imageSurfaces = HashMap<Pc, Surface>()
     private val imageRates = HashMap<Pc, ImageRate>()
 
@@ -509,6 +512,14 @@ class MainActivity : Activity(), InputManager.InputDeviceListener {
         if (panel == Panel.CONNECTIONS) {
             for ((pc, view) in connectionRows) view.text = pcStatus(pc)
         }
+        for ((pc, note) in imageNotes) {
+            val missing = pc.video.state != VideoLink.State.STREAMING
+            note.visibility = if (missing) View.VISIBLE else View.GONE
+            if (!missing) continue
+            val text = "PC ${pc.number}  ${pc.endpoint}\nNo image: ${pc.video.lastError ?: "connecting"}"
+            // Setting the same text again would lay the view out ten times a second.
+            if (note.text.toString() != text) note.text = text
+        }
         screenButton.text = if (imageEnabled) "Hide PC screen" else "Show PC screen"
         val monitors = active?.video?.monitors.orEmpty()
         val shownIndex = active?.video?.shownMonitor ?: 0
@@ -823,14 +834,15 @@ class MainActivity : Activity(), InputManager.InputDeviceListener {
             // Removing the view destroys its surface. Its listener drops the
             // surface if it is told at once, and otherwise this does.
             imageLayer.removeView(imageViews.remove(pc))
+            imageNotes.remove(pc)
             imageSurfaces.remove(pc)?.release()
             imageRates.remove(pc)
             pc.video.onSizeChanged = null
         }
         for (pc in Pcs.list) {
             if (pc in imageViews) continue
-            val view = TextureView(this)
-            view.surfaceTextureListener = object : TextureView.SurfaceTextureListener {
+            val picture = TextureView(this)
+            picture.surfaceTextureListener = object : TextureView.SurfaceTextureListener {
                 override fun onSurfaceTextureAvailable(texture: SurfaceTexture, width: Int, height: Int) {
                     imageSurfaces[pc] = Surface(texture)
                     updateImages()
@@ -848,7 +860,21 @@ class MainActivity : Activity(), InputManager.InputDeviceListener {
                 override fun onSurfaceTextureUpdated(texture: SurfaceTexture) {}
             }
             pc.video.onSizeChanged = { layoutImages() }
+            // Without it a PC that sends no image would leave an empty place,
+            // and one that stopped would leave its last picture standing.
+            val note = TextView(this).apply {
+                gravity = Gravity.CENTER
+                textSize = 12f
+                setTextColor(0xFFE6EDF3.toInt())
+                setBackgroundColor(0xFF1E2A38.toInt())
+                setPadding(dp(6), dp(6), dp(6), dp(6))
+            }
+            val view = FrameLayout(this).apply {
+                addView(picture, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+                addView(note, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+            }
             imageViews[pc] = view
+            imageNotes[pc] = note
             imageLayer.addView(view, FrameLayout.LayoutParams(1, 1))
         }
         layoutImages()

@@ -87,6 +87,8 @@ The image of the PC arrives over a connection of its own, in the format describe
 
 The connection exists only while the image is shown. With the image off, or the app in the background, the PC captures and encodes nothing. While the image is on, every connected PC sends its image, the active one and the previews alike. A PC whose screen is still sends next to nothing.
 
+While a PC sends no image, the place of its image shows the number and the address of the PC and the reason, for example that ffmpeg was not found on the PC. The same happens when a stream stops, so that the last picture does not stay as if it were current.
+
 ## Logs
 
 The app connects to the receiver on the PC over TCP and sends UTF-8 text lines ending in `\n`. The fields of a line are separated by tabs:
