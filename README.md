@@ -43,6 +43,6 @@ The project grew out of the need to replace Virtual Desktop, which suffered from
 
 ## Status and next steps
 
-Implementation starts with a test app for Android, whose project is in the [android](android/README.md) folder. Logs from the app are received by the receiver in the [receiver](receiver/README.md) folder. We will choose the transport and message format based on the results of the experiment.
+Implementation starts with a test app for Android, whose project is in the [android](android/README.md) folder. Logs from the app are received by the receiver in the [receiver](receiver/README.md) folder. The first experiment is done, and its results are in [docs/stage-1-results.md](docs/stage-1-results.md). We will choose the transport and message format for input events based on them.
 
 The order of work and the completion criteria for each stage are described in [ROADMAP.md](ROADMAP.md).

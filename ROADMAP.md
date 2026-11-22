@@ -8,18 +8,22 @@ The goal of the project is described in [README.md](README.md).
 
 **Goal:** confirm that an app on a smartphone receives the physical mouse events needed to control a PC.
 
-- [ ] Run a minimal app that shows the mouse events it receives.
-- [ ] Check relative movement after capturing the pointer, including a long movement in one direction.
-- [ ] Check the left and right buttons, holding them and releasing them.
-- [ ] Check scrolling.
-- [ ] Allow capture to be turned on and off without a physical keyboard, for example by touch.
-- [ ] Check loss of focus and disconnecting the mouse, and identify the events intercepted by the system.
-- [ ] Send logs from the phone over the network to a simple receiver on the PC that shows them in a window and writes them to a file.
-- [ ] Timestamp events on the phone, so that the intervals between them can be read from the logs.
-- [ ] Buffer logs in a file on the phone and send them after reconnecting, together with the record of an uncaught exception.
-- [ ] Write down the results, the limitations and the set of devices used.
+- [x] Run a minimal app that shows the mouse events it receives.
+- [x] Check relative movement after capturing the pointer, including a long movement in one direction.
+- [x] Check the left and right buttons, holding them and releasing them.
+- [x] Check scrolling.
+- [x] Allow capture to be turned on and off without a physical keyboard, for example by touch.
+- [x] Check loss of focus and identify the events intercepted by the system.
+- [ ] Check disconnecting the mouse while it is captured.
+- [x] Send logs from the phone over the network to a simple receiver on the PC that shows them in a window and writes them to a file.
+- [x] Timestamp events on the phone, so that the intervals between them can be read from the logs.
+- [x] Buffer logs in a file on the phone and send them after reconnecting.
+- [ ] Check that the record of an uncaught exception reaches the PC.
+- [x] Write down the results, the limitations and the set of devices used.
 
 **Done when:** the app receives relative movement that is not limited by the screen edges, as well as buttons and scrolling, the user can return to operating the phone, and the logs from test runs end up in a file on the PC.
+
+The results are in [docs/stage-1-results.md](docs/stage-1-results.md). They cover what the app receives on the phone, not sending it to the PC. The completion criterion is met, and the two open items are edge cases left for later.
 
 We install the app from an APK file transferred through Google Drive, without an ADB connection. Logcat and the debugger are not available that way, which is why logs go to the PC over the network. The event view on the phone screen also works without a connection to the PC.
 
@@ -100,11 +104,10 @@ For measurements we assume about 30–60 FPS for the desktop stream of the activ
 
 ## Open decisions
 
-- The technology stack of the experimental app and the Windows receiver.
 - The event transport, the message format and how a connection to the chosen PC is set up.
 - Reusing the prototype code in the Quest client and the ALVR integration.
 - How desktops are captured and displayed in the final implementation.
 - The gesture or action that switches the active PC and how the layout of its monitors behaves.
 - The target quality parameters, the number of simultaneous computers and how screens are anchored.
 
-We make each decision in the stage that provides the data needed to assess it. The next task is the experiment with a physical mouse on an Android smartphone.
+We make each decision in the stage that provides the data needed to assess it. The technology stack of the first stages is settled: Kotlin for the Android app and Rust with egui for the Windows receiver. The next task is the Android → Windows mouse MVP.
