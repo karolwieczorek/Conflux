@@ -2,5 +2,6 @@
 <!-- Spatial SDK tells panels apart by a resource id. -->
 <resources>
     <item type="id" name="monitor_panel" />
+    <item type="id" name="monitor_panel_2" />
     <item type="id" name="control_panel" />
 </resources>

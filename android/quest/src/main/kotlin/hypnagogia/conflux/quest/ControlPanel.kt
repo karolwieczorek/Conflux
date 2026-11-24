@@ -66,7 +66,8 @@ class ControlPanel(context: Context) : LinearLayout(context) {
         addView(buttonRow, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
 
         val hint = TextView(context)
-        hint.text = "Ctrl+Alt+F3 turns input to the PC on and off. Ctrl+Alt+F2: next monitor. Ctrl+Alt+F1: next PC."
+        hint.text = "A left click of the mouse turns input to the PC on, Ctrl+Alt+F3 turns it off. " +
+            "Ctrl+Alt+F2: swap the monitors. Ctrl+Alt+F1: next PC."
         hint.textSize = 11f
         hint.setTextColor(0xFF8A8F98.toInt())
         hint.gravity = Gravity.CENTER

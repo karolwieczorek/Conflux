@@ -2,34 +2,42 @@
 
 The client for the Quest 3, built with [Meta Spatial SDK](https://developers.meta.com/horizon/documentation/spatial-sdk/). It belongs to stages 6 to 8 of [ROADMAP.md](../../ROADMAP.md), and [docs/spatial-client-brief.md](../../docs/spatial-client-brief.md) is its starting point.
 
-**Version 0.1.0 was built and never run.** It compiles and its APK is complete, but when this was written nobody had started it on a headset. Everything below describes what the code is meant to do. The first test decides what of it is true.
+**Version 0.1.0 was run on a Quest 3 once**, on 2026-11-25. It started, and the monitor panel showed the picture of the PC. Input did not get through. What that test showed is in the [brief](../../docs/spatial-client-brief.md#what-the-first-test-of-v010-showed). **Version 0.1.1 was built on what it showed and has not been run.** Where the text below says what the app does with the mouse or with the second panel, it describes what the code is meant to do.
 
 ## What it does
 
-The app is an immersive app with passthrough: the room stays visible, and two panels stand in it.
+The app is an immersive app with passthrough: the room stays visible, and three panels stand in it.
 
-- **The monitor panel** shows one monitor of the active PC. It is a video panel of Spatial SDK (`VideoSurfacePanelRegistration`), and the H.264 decoder of `VideoLink` writes straight into its surface. It is 1.6 m wide and 1.6 m in front of the user, and it takes the proportions of the picture once the decoder reports them.
-- **The control panel**, below it, holds plain Android views: the state of the connections, a field to join a PC by its address, and four buttons.
+- **The main monitor panel** shows the chosen monitor of the active PC. It is a video panel of Spatial SDK (`VideoSurfacePanelRegistration`), and the H.264 decoder of `VideoLink` writes straight into its surface. It is 1.6 m wide and 1.6 m in front of the user.
+- **The side monitor panel** shows the next monitor of the same PC, through an image connection of its own. It stands to the right, turned to the user. With a PC that has one monitor it stays empty.
+- **The control panel**, below the main one, holds plain Android views: the state of the connections, a field to join a PC by its address, and four buttons.
 
-Both panels can be grabbed and moved with a controller or a hand.
+A monitor panel takes the proportions of its picture once the decoder reports them. Every panel can be grabbed and moved with a controller or a hand.
 
 On its very first start the app joins the PC named by `quest.default.pc` in `android/local.properties`, so that a test needs no typing. After that it remembers the joined PCs like the phone app does.
 
 ### Input
 
-**Input: this panel** and **Input: app window** turn input to the PC on, and so does Ctrl+Alt+F3. From then on the keys go to the active PC, and the app asks for pointer capture so that the mouse does too. The two buttons ask through different windows: the control panel, or the window of the activity. Which of them an immersive app is granted, if any, is not known, which is why both exist. Ctrl+Alt+F3 asks through the window the key arrived in.
+**A left click of the mouse turns input to the PC on.** From then on the mouse and the keys go to the active PC. The click itself is not sent. **Ctrl+Alt+F3 turns input off** and reaches no PC; it turns it on as well.
 
-Keys are forwarded also when capture is refused. Capture that the system takes away, for example on the Windows key, turns input off as a whole. Ctrl+Alt+F3 turns it off by hand and reaches no PC.
+This follows from the first test. A mouse connected to the headset sends its events to the window of the activity, wherever the user looks, and never to a panel, so a click of the mouse is free to mean this. The events carry the relative movement also without pointer capture, and go on doing so when the cursor of the headset has reached an edge of its screen.
 
-**Next monitor** and Ctrl+Alt+F2 show the next monitor of the active PC. **Next PC** and Ctrl+Alt+F1 make the next joined PC the active one. Only the active PC streams its image, because there is one monitor panel so far.
+When input comes on, the app asks for pointer capture through the window of the activity. Until capture is granted, and when it never is, the app sends the movement, the buttons and the wheel as the mouse reports them without capture. The window is refused capture while a panel holds the focus, which is the case right after a press on a panel with a controller or a hand; the request then waits until the focus is back.
+
+Input goes off by itself when the system takes the capture away, and when the menu of the headset or its keyboard opens. While input is on, the two input buttons of the control panel read **Input off**. Otherwise **Input: app window** does what the click does, and **Input: this panel** asks for capture through the control panel instead, which was not tried yet.
+
+Whether the keys of a keyboard connected to the headset reach an immersive app is not known: no key was pressed in the first test.
+
+**Next monitor** and Ctrl+Alt+F2 show the next monitor of the active PC on the main panel, which with two monitors swaps the two panels. **Next PC** and Ctrl+Alt+F1 make the next joined PC the active one. Only the active PC streams its image.
 
 ## What is not there yet
 
-- One panel per monitor, and with it two monitors of one PC or several PCs at the same time.
+- A panel for each monitor of every PC. There are two monitor panels, both for the active PC.
+- A PC with more than two monitors shows two of them.
 - Previews of passive PCs.
 - A place for the panels that is kept across sessions, and a handle to move them.
 - Leaving a PC, the history of addresses and the choice of the PC for logs. The logs go to the first joined PC.
-- The cursor of the mouse on the panels of the app. Whether a mouse connected to the headset can press the buttons of the control panel is not known; a controller or a pinch of the hand should.
+- The mouse on the panels of the app. A mouse connected to the headset does not reach them, so the buttons of the control panel are pressed with a controller or a pinch of the hand.
 
 ## Building
 
@@ -43,11 +51,11 @@ The APK is created at `quest\build\outputs\apk\debug\quest-debug.apk`, about 63 
 
 Tool versions: Meta Spatial SDK 0.15.0 (`meta-spatial-sdk`, `-toolkit` and `-vr` from Maven Central), `minSdk` and `targetSdk` 34 as in the samples of the SDK, and otherwise those of the phone app: Android Gradle Plugin 9.5.2, Gradle 9.6.0, `compileSdk` 37.2.
 
-The Gradle plugin of the SDK (`com.meta.spatial.plugin`) is not applied, and every sample of the SDK applies it, so this is the first thing to suspect when the app does not start.
+The Gradle plugin of the SDK (`com.meta.spatial.plugin`) is not applied, and every sample of the SDK applies it, but the first test showed that the app starts and runs without it.
 
 - It was tried: with `id("com.meta.spatial.plugin") version "0.15.0"` the build script of this module no longer compiles. Gradle reports an unresolved reference at the block `compileSdk { version = release(37) { ... } }`, which is the way Android Gradle Plugin 9 writes it. The plugin is made for Android Gradle Plugin 8.11.1, which the samples use together with Kotlin 2.1.0 and Gradle 9.4.1.
 - What it holds, read from its jar: the export of scenes from Meta Spatial Editor, the compiling of custom shaders, the generation of code for custom components described in XML, hot reload over ADB, and usage telemetry. The client has no scene file, no shader and no component of its own, and its scene is built in code. Nothing in the jar adds anything to an app that has none of these.
-- If the first test shows that the app does not start without it, the way out is a Gradle project of its own for this module, in a sibling directory, with the tool versions of the samples. The phone app keeps its versions. The module `shared` can be included in that project by its path.
+- Should the plugin be needed later, for a scene from the editor or a shader, the way out is a Gradle project of its own for this module, in a sibling directory, with the tool versions of the samples. The phone app keeps its versions. The module `shared` can be included in that project by its path.
 
 The libraries themselves, built with the older tools, compile here without change.
 
@@ -60,10 +68,10 @@ The headset is not connected by cable, so the logs sent to the receiver are the 
 | Tag | Meaning |
 |---|---|
 | `SESSION` | Carries `client=quest` and the version of Spatial SDK, which tells its sessions from those of the phone app |
-| `QUEST` | A step of the start-up and of the panels, in order: `registerFeatures`, `onCreate before the SDK`, `onCreate after the SDK`, `asset loader set up`, `registerPanels`, `onSceneReady`, the entities, `monitor panel surface received`, `show`, `picture` with the size the decoder reported |
-| `STATE` | Every five seconds: input, capture, focus of the two windows, the image of the active PC and the counters of movement |
-| `CAPTURE` | `request` with the window asked through and the focus at that moment, `state=on` or `state=off`, `not granted` when no answer came within a second, `input off` with the reason |
-| `CAP`, `UNCAP`, `KEY` | As in the phone app, with `route=` or `via=` saying whether the event came through the `panel` or the `window` of the activity. Of uncaptured movement every twentieth event is logged |
+| `QUEST` | A step of the start-up and of the panels, in order: `registerFeatures`, `onCreate before the SDK`, `onCreate after the SDK`, `asset loader set up`, `registerPanels`, `onSceneReady`, the entities, `main panel surface received` and `side panel surface received`, `main: show` and `side: show`, `picture` with the size the decoder reported, `panel resized` |
+| `STATE` | Every five seconds: input, capture, focus of the two windows, the image of both monitor panels, the counters of movement with and without capture, and how many keys arrived through the window and through the panel |
+| `CAPTURE` | `input on` with what turned it on, `request` with the window asked through and the focus at that moment, `deferred` when the window has no focus yet, `state=on` or `state=off`, `not granted` when no answer came within a second, `input off` with the reason |
+| `CAP`, `UNCAP`, `KEY` | As in the phone app, with `route=` or `via=` saying whether the event came through the `panel` or the `window` of the activity. Of uncaptured movement every twentieth event is logged. `forwarded=true` on an `UNCAP` line marks an event that was sent to the PC without capture |
 | `FOCUS` | Focus of the window of the activity (`window=`) and of the control panel (`panel=`) |
 | `LIFECYCLE` | Activity state changes, and `session=` for the state of the VR session |
 | `ERROR` | A caught exception with the step it happened in |
@@ -72,6 +80,6 @@ An uncaught exception is written to a file on the headset and sent as `CRASH` li
 
 As everywhere in the project, a key that types a character is logged without saying which one.
 
-## The first test
+## The next test
 
-What to do in the headset, and what each step answers, is in [docs/spatial-client-brief.md](../../docs/spatial-client-brief.md#the-first-test-of-v010).
+What to do in the headset, and what each step answers, is in [docs/spatial-client-brief.md](../../docs/spatial-client-brief.md#the-test-of-v011).
