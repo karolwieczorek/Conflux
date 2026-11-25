@@ -93,6 +93,17 @@ class VideoLink(private val label: String, private val endpoint: RemoteLog.Endpo
     @Volatile
     var onSizeChanged: (() -> Unit)? = null
 
+    /**
+     * The highest frame rate and bit rate asked of the PC, zero for its
+     * defaults. A stream that is running keeps what it was started with
+     * until [restart].
+     */
+    @Volatile
+    var maxFps = 0
+
+    @Volatile
+    var maxBitrateKbps = 0
+
     private val mainThread = Handler(Looper.getMainLooper())
     private val lock = ReentrantLock()
     private val wake = lock.newCondition()
@@ -123,6 +134,12 @@ class VideoLink(private val label: String, private val endpoint: RemoteLog.Endpo
     fun hide() {
         if (target == null) return
         target = null
+        interrupt()
+    }
+
+    /** Starts the stream again, so that a changed frame rate or bit rate is asked for. */
+    fun restart() {
+        if (target == null) return
         interrupt()
     }
 
@@ -189,7 +206,13 @@ class VideoLink(private val label: String, private val endpoint: RemoteLog.Endpo
             connection.soTimeout = SILENCE_LIMIT_MS
             socket = connection
             connection.getOutputStream()
-                .write(VideoProtocol.request(monitor = wanted.monitor, fps = 0, bitrateKbps = 0))
+                .write(
+                    VideoProtocol.request(
+                        monitor = wanted.monitor,
+                        fps = maxFps.coerceIn(0, 255),
+                        bitrateKbps = maxBitrateKbps.coerceAtLeast(0),
+                    ),
+                )
 
             val input = DataInputStream(BufferedInputStream(connection.getInputStream(), 256 * 1024))
             var picture = ByteArray(256 * 1024)
