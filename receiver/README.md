@@ -40,7 +40,8 @@ The receiver does not show or store which keys were pressed. Key messages are on
 
 Limitations:
 
-- Windows ignores injected input for windows of programs that run with higher privileges than the receiver, such as an administrator console, and on the secure desktop of the UAC prompt and the lock screen.
+- Windows ignores injected input for windows of programs that run with higher privileges than the receiver, such as Task Manager, the On-Screen Keyboard or an administrator console. A receiver started as administrator reaches them. That has a price: whoever can reach the port of the receiver then controls those windows too, and the receiver has to be started that way by hand after every restart of the PC, with the UAC prompt confirmed at the PC itself.
+- The secure desktop of the UAC prompt and the lock screen take no injected input and are not in the image, also for a receiver started as administrator. While one of them is up, the PC can be operated only at the PC.
 - The input does not reach the PC while the app is in the background, because the phone drops its connections then.
 
 ## Image
