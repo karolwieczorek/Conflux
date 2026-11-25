@@ -59,6 +59,19 @@ Limitations:
 - The secure desktop of the UAC prompt and the lock screen are not captured.
 - Protected video shows up black.
 
+## Sound
+
+When a client asks for it, the receiver sends the sound of the PC: what the default playback device of Windows plays, all programs together. The format is in [docs/audio-protocol.md](../docs/audio-protocol.md).
+
+The sound is taken with WASAPI loopback through the crate `cpal`, which is built into the receiver, so nothing has to be installed for it. It is captured only while a client plays it. The window notes the start and the end of a sound connection in its list of events.
+
+Limitations:
+
+- The sound goes on playing on the PC as well. To hear it in the headset only, turn the speakers of the PC down or choose a playback device nobody listens to.
+- The samples are sent uncompressed, 1.5 Mbit/s for two channels at 48000 Hz.
+- Of a playback device with more than two channels only front left and front right are sent.
+- When the default playback device changes, the receiver goes on with the one it started with until the client connects again.
+
 ## Version
 
 The title of the window names the version of the receiver, and the first line of every log file does too. The app asks the receiver for it and shows it next to the PC, in the way described in [docs/info-protocol.md](../docs/info-protocol.md). What the numbers mean is in [docs/versioning.md](../docs/versioning.md).

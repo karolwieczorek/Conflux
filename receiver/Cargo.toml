@@ -1,11 +1,12 @@
 [package]
 name = "conflux-receiver"
-version = "0.1.1"
+version = "0.1.2"
 edition = "2024"
-description = "Receives mouse input and logs from the Conflux Android app over TCP"
+description = "Receives input and logs from the Conflux apps over TCP and sends them the image and the sound of the PC"
 publish = false
 
 [dependencies]
 chrono = { version = "0.4.45", default-features = false, features = ["clock"] }
 eframe = { version = "0.37.0", default-features = false, features = ["default_fonts", "glow"] }
+cpal = "0.18"
 windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Graphics_Gdi", "Win32_UI_Input_KeyboardAndMouse"] }

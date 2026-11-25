@@ -8,6 +8,7 @@
 // A release build is a window application and must not open a console.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod audio;
 mod hub;
 mod input;
 mod keys;

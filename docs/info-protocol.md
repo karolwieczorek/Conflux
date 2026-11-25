@@ -15,7 +15,7 @@ After `CFXQ` the phone sends one byte with the version of the question, currentl
 The receiver answers with one line of UTF-8 text that ends in `\n`, and closes the connection. The line holds `key=value` pairs separated by spaces:
 
 ```
-receiver=0.1.1 input=2 image=2
+receiver=0.1.2 input=2 image=2 audio=1
 ```
 
 | Key | Meaning |
@@ -23,6 +23,7 @@ receiver=0.1.1 input=2 image=2
 | `receiver` | The version of the receiver, without the `v` |
 | `input` | The version of the input protocol it speaks |
 | `image` | The version of the image protocol it speaks |
+| `audio` | The version of the [audio protocol](audio-protocol.md) it speaks. A receiver from before v0.1.2 does not name it, and sends no sound |
 
 ## Rules for the receiver
 

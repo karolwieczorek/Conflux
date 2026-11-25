@@ -10,6 +10,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use chrono::{DateTime, Local};
 
+use crate::audio;
 use crate::input::{self, Message};
 use crate::video;
 
@@ -385,7 +386,7 @@ fn handle_client(mut stream: TcpStream, hub: &Mutex<Hub>) {
         .map(|address| address.to_string())
         .unwrap_or_else(|_| "?".to_string());
 
-    // Everything arrives on the same port. Input, image and info connections
+    // Everything arrives on the same port. Input, image, sound and info connections
     // start with a magic number, a log connection with a line of text.
     let mut first = [0u8; input::MAGIC.len()];
     let _ = stream.set_read_timeout(Some(FIRST_BYTES_TIMEOUT));
@@ -399,6 +400,8 @@ fn handle_client(mut stream: TcpStream, hub: &Mutex<Hub>) {
         input::run(stream, &peer, hub);
     } else if first == video::MAGIC {
         video::run(stream, &peer, hub);
+    } else if first == audio::MAGIC {
+        audio::run(stream, &peer, hub);
     } else if first == INFO_MAGIC {
         answer_info(stream);
     } else {
@@ -422,9 +425,10 @@ fn answer_info(mut stream: TcpStream) {
 /// protocols it speaks.
 fn info_line() -> String {
     format!(
-        "receiver={VERSION} input={} image={}\n",
+        "receiver={VERSION} input={} image={} audio={}\n",
         input::VERSION,
-        video::VERSION
+        video::VERSION,
+        audio::VERSION
     )
 }
 
@@ -480,7 +484,10 @@ mod tests {
         // The app reads the same line in ReceiverInfo.kt.
         assert_eq!(
             info_line(),
-            format!("receiver={} input=2 image=2\n", env!("CARGO_PKG_VERSION"))
+            format!(
+                "receiver={} input=2 image=2 audio=1\n",
+                env!("CARGO_PKG_VERSION")
+            )
         );
     }
 
