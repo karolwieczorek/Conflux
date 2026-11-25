@@ -2,10 +2,13 @@ package hypnagogia.conflux.shared
 
 import android.content.SharedPreferences
 
-/** One PC the phone is connected to, with its input connection and its image. */
+/** One PC the phone is connected to, with its input connection, its image and its sound. */
 class Pc(val number: Int, val endpoint: RemoteLog.Endpoint, monitor: Int) {
     val input = InputLink("pc=$number", endpoint)
     val video = VideoLink("pc=$number", endpoint)
+
+    /** Silent, and without a connection, until an app turns it on. */
+    val audio = AudioLink("pc=$number", endpoint)
 
     /** Index of the monitor the user wants to see. */
     var monitor = monitor
@@ -99,6 +102,7 @@ object Pcs {
         if (pc !in list) return
         pc.input.close()
         pc.video.close()
+        pc.audio.close()
         list = list - pc
         RemoteLog.log("PCS", "left pc=${pc.number} from=${pc.endpoint} count=${list.size}")
         val wasActive = active === pc

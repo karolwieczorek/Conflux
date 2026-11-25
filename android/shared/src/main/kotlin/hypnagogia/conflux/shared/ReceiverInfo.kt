@@ -8,7 +8,13 @@ import java.net.Socket
  * What a receiver says about itself: its version and the versions of the
  * protocols it speaks. The exchange is described in docs/info-protocol.md.
  */
-class ReceiverInfo(val version: String, val inputProtocol: Int?, val imageProtocol: Int?) {
+class ReceiverInfo(
+    val version: String,
+    val inputProtocol: Int?,
+    val imageProtocol: Int?,
+    /** Null for a receiver from before v0.1.2, which sends no sound. */
+    val audioProtocol: Int? = null,
+) {
 
     companion object {
         private const val QUESTION_VERSION = 1
@@ -34,7 +40,12 @@ class ReceiverInfo(val version: String, val inputProtocol: Int?, val imageProtoc
                 if (equals > 0) fields[pair.substring(0, equals)] = pair.substring(equals + 1)
             }
             val version = fields["receiver"]?.takeIf { it.isNotEmpty() } ?: return null
-            return ReceiverInfo(version, fields["input"]?.toIntOrNull(), fields["image"]?.toIntOrNull())
+            return ReceiverInfo(
+                version,
+                fields["input"]?.toIntOrNull(),
+                fields["image"]?.toIntOrNull(),
+                fields["audio"]?.toIntOrNull(),
+            )
         }
 
         /**

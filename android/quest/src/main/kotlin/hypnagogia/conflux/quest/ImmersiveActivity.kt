@@ -34,6 +34,7 @@ import com.meta.spatial.toolkit.UIPanelSettings
 import com.meta.spatial.toolkit.VideoSurfacePanelRegistration
 import com.meta.spatial.toolkit.ViewPanelRegistration
 import com.meta.spatial.vr.VRFeature
+import hypnagogia.conflux.shared.AudioLink
 import hypnagogia.conflux.shared.InputProtocol
 import hypnagogia.conflux.shared.KeyForwarder
 import hypnagogia.conflux.shared.Pc
@@ -87,6 +88,9 @@ class ImmersiveActivity : AppSystemActivity() {
     private var sideLinkPc: Pc? = null
 
     private var controls: ControlPanel? = null
+
+    /** Whether the sound of the active PC is played. Kept across starts of the app. */
+    private var soundOn = true
 
     /** True while the mouse and the keyboard are for the PC. */
     private var inputOn = false
@@ -143,6 +147,8 @@ class ImmersiveActivity : AppSystemActivity() {
         Pcs.onChanged = { showMonitors("pcs changed") }
         Pcs.onSwitched = { showMonitors("switch") }
         KeyForwarder.onScreenSwitch = { showNextMonitor("key") }
+        soundOn = getSharedPreferences(QuestApp.PREFS, MODE_PRIVATE).getBoolean(KEY_SOUND, true)
+        applySound("start")
 
         for (id in InputDevice.getDeviceIds()) {
             val device = InputDevice.getDevice(id) ?: continue
@@ -259,6 +265,7 @@ class ImmersiveActivity : AppSystemActivity() {
         for (pc in Pcs.list) {
             pc.video.onSizeChanged = null
             pc.video.hide()
+            pc.audio.play(false)
         }
         closeSideLink()
         RemoteLog.log("LIFECYCLE", "destroy finishing=$isFinishing")
@@ -282,6 +289,8 @@ class ImmersiveActivity : AppSystemActivity() {
     /** Shows the chosen monitor of the active PC on the main panel and its next monitor on the side panel. */
     private fun showMonitors(reason: String) {
         val pc = Pcs.active
+        // The sound follows the active PC as the picture does.
+        applySound(reason)
         // The image connections of [Pcs] are for the main panel, and only the active PC streams.
         for (other in Pcs.list) {
             if (other === pc) continue
@@ -325,6 +334,25 @@ class ImmersiveActivity : AppSystemActivity() {
             step("side: show pc=${pc.number} monitor_index=$index of=$count reason=\"$reason\" image=${link.state}")
         }
         link.show(surface, index)
+    }
+
+    /** Plays the sound of the active PC, and of no other, while sound is on. */
+    private fun applySound(reason: String) {
+        for (pc in Pcs.list) {
+            val play = soundOn && pc === Pcs.active
+            if (play && pc.audio.state == AudioLink.State.OFF) {
+                step("sound: play pc=${pc.number} reason=\"$reason\"")
+            }
+            pc.audio.play(play)
+        }
+    }
+
+    private fun toggleSound() {
+        soundOn = !soundOn
+        getSharedPreferences(QuestApp.PREFS, MODE_PRIVATE).edit().putBoolean(KEY_SOUND, soundOn).apply()
+        step("sound: ${if (soundOn) "on" else "off"} by=button")
+        applySound("button")
+        render()
     }
 
     private fun closeSideLink() {
@@ -379,6 +407,7 @@ class ImmersiveActivity : AppSystemActivity() {
         panel.windowInputButton.setOnClickListener { onInputButton(ROUTE_WINDOW) }
         panel.monitorButton.setOnClickListener { showNextMonitor("button") }
         panel.pcButton.setOnClickListener { Pcs.switchToNext("button") }
+        panel.soundButton.setOnClickListener { toggleSound() }
         panel.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
             override fun onViewAttachedToWindow(view: View) {
                 step(
@@ -419,6 +448,7 @@ class ImmersiveActivity : AppSystemActivity() {
                         "pcs=${Pcs.list.size} active=${Pcs.active?.number} " +
                         "image=${Pcs.active?.video?.state} pictures=${Pcs.active?.video?.pictures?.get()} " +
                         "side_image=${sideLink?.state} side_pictures=${sideLink?.pictures?.get()} " +
+                        "sound=$soundOn audio=${Pcs.active?.audio?.state} " +
                         "cap_moves=$capturedMoves forwarded_moves=$forwardedMoves uncap_moves=$uncapturedMoves " +
                         "keys_window=$keysWindow keys_panel=$keysPanel dropped_log_lines=${RemoteLog.droppedLines.get()}",
                 )
@@ -443,6 +473,10 @@ class ImmersiveActivity : AppSystemActivity() {
             text.append('\n')
             text.append("    main:  ").append(describe(pc.video)).append('\n')
             if (pc === sideLinkPc) sideLink?.let { text.append("    side:  ").append(describe(it)).append('\n') }
+            text.append("    sound: ").append(pc.audio.state)
+            if (pc.audio.sampleRate > 0) text.append("  ").append(pc.audio.sampleRate).append(" Hz")
+            pc.audio.lastError?.let { text.append("  ").append(it) }
+            text.append('\n')
         }
         text.append("input to the PC: ")
         text.append(
@@ -457,6 +491,7 @@ class ImmersiveActivity : AppSystemActivity() {
         // While input is on, either button turns it off, whichever way it came on.
         panel.panelInputButton.text = if (inputOn) "Input off" else "Input: this panel"
         panel.windowInputButton.text = if (inputOn) "Input off" else "Input: app window"
+        panel.soundButton.text = if (soundOn) "Sound: on" else "Sound: off"
     }
 
     private fun describe(link: VideoLink): String = buildString {
@@ -812,6 +847,9 @@ class ImmersiveActivity : AppSystemActivity() {
     private companion object {
         const val ROUTE_PANEL = "panel"
         const val ROUTE_WINDOW = "window"
+
+        /** The key of the setting that says whether sound is played. */
+        const val KEY_SOUND = "sound_on"
 
         // 16:9, about the size of a 73-inch screen.
         const val MONITOR_WIDTH_M = 1.6f

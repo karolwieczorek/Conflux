@@ -34,6 +34,7 @@ class ControlPanel(context: Context) : LinearLayout(context) {
     val windowInputButton = button("Input: app window")
     val monitorButton = button("Next monitor")
     val pcButton = button("Next PC")
+    val soundButton = button("Sound: on")
 
     /** The pointer capture target of this panel. It has to hold the focus to get captured events. */
     val captureView = CaptureView(context)
@@ -60,7 +61,7 @@ class ControlPanel(context: Context) : LinearLayout(context) {
         addView(addressRow, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
 
         val buttonRow = LinearLayout(context)
-        for (button in listOf(panelInputButton, windowInputButton, monitorButton, pcButton)) {
+        for (button in listOf(panelInputButton, windowInputButton, monitorButton, pcButton, soundButton)) {
             buttonRow.addView(button, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
         }
         addView(buttonRow, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))

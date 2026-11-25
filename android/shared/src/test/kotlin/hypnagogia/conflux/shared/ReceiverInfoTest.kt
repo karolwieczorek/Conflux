@@ -18,10 +18,18 @@ class ReceiverInfoTest {
     @Test
     fun readsTheAnswerOfTheReceiver() {
         // The receiver writes the same line in hub.rs.
-        val info = ReceiverInfo.parse("receiver=0.1.1 input=2 image=2\n")!!
-        assertEquals("0.1.1", info.version)
+        val info = ReceiverInfo.parse("receiver=0.1.2 input=2 image=2 audio=1\n")!!
+        assertEquals("0.1.2", info.version)
         assertEquals(2, info.inputProtocol)
         assertEquals(2, info.imageProtocol)
+        assertEquals(1, info.audioProtocol)
+    }
+
+    @Test
+    fun aReceiverFromBeforeSoundNamesNoSoundProtocol() {
+        val info = ReceiverInfo.parse("receiver=0.1.1 input=2 image=2\n")!!
+        assertEquals("0.1.1", info.version)
+        assertNull(info.audioProtocol)
     }
 
     @Test

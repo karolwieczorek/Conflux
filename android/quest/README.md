@@ -2,7 +2,7 @@
 
 The client for the Quest 3, built with [Meta Spatial SDK](https://developers.meta.com/horizon/documentation/spatial-sdk/). It belongs to stages 6 to 8 of [ROADMAP.md](../../ROADMAP.md), and [docs/spatial-client-brief.md](../../docs/spatial-client-brief.md) is its starting point.
 
-**Version 0.1.0 was run on a Quest 3 once**, on 2026-11-25. It started, and the monitor panel showed the picture of the PC. Input did not get through. What that test showed is in the [brief](../../docs/spatial-client-brief.md#what-the-first-test-of-v010-showed). **Version 0.1.1 was built on what it showed and has not been run.** Where the text below says what the app does with the mouse or with the second panel, it describes what the code is meant to do.
+**Versions 0.1.0 to 0.1.2 were run on a Quest 3**, on 2026-11-25. In v0.1.2 the two monitor panels, the mouse, the keyboard, the moving of panels and the sound of the PC work. What the tests showed is in the [brief](../../docs/spatial-client-brief.md#what-the-tests-of-the-client-showed).
 
 ## What it does
 
@@ -10,9 +10,11 @@ The app is an immersive app with passthrough: the room stays visible, and three 
 
 - **The main monitor panel** shows the chosen monitor of the active PC. It is a video panel of Spatial SDK (`VideoSurfacePanelRegistration`), and the H.264 decoder of `VideoLink` writes straight into its surface. It is 1.6 m wide and 1.6 m in front of the user.
 - **The side monitor panel** shows the next monitor of the same PC, through an image connection of its own. It stands to the right, turned to the user. With a PC that has one monitor it stays empty.
-- **The control panel**, below the main one, holds plain Android views: the state of the connections, a field to join a PC by its address, and four buttons.
+- **The control panel**, below the main one, holds plain Android views: the state of the connections, a field to join a PC by its address, and five buttons.
 
 A monitor panel takes the proportions of its picture once the decoder reports them. Every panel can be grabbed and moved with a controller or a hand.
+
+**The sound of the active PC is played**, through the [audio protocol](../../docs/audio-protocol.md), and follows the active PC as the picture does. **Sound: on** on the control panel turns it off and on, and the choice is kept. The receiver has to be v0.1.2 or later; with an older one the control panel says so and the rest works as before. The volume is that of the headset.
 
 On its very first start the app joins the PC named by `quest.default.pc` in `android/local.properties`, so that a test needs no typing. After that it remembers the joined PCs like the phone app does.
 
@@ -20,24 +22,30 @@ On its very first start the app joins the PC named by `quest.default.pc` in `and
 
 **A left click of the mouse turns input to the PC on.** From then on the mouse and the keys go to the active PC. The click itself is not sent. **Ctrl+Alt+F3 turns input off** and reaches no PC; it turns it on as well.
 
-This follows from the first test. A mouse connected to the headset sends its events to the window of the activity, wherever the user looks, and never to a panel, so a click of the mouse is free to mean this. The events carry the relative movement also without pointer capture, and go on doing so when the cursor of the headset has reached an edge of its screen.
+This follows from the tests. A mouse connected to the headset sends its events to the window of the activity, wherever the user looks, and never to a panel, so a click of the mouse is free to mean this. The events carry the relative movement also without pointer capture, and go on doing so when the cursor of the headset has reached an edge of its screen.
 
-When input comes on, the app asks for pointer capture through the window of the activity. Until capture is granted, and when it never is, the app sends the movement, the buttons and the wheel as the mouse reports them without capture. The window is refused capture while a panel holds the focus, which is the case right after a press on a panel with a controller or a hand; the request then waits until the focus is back.
+When input comes on, the app asks for pointer capture through the window of the activity, and the headset grants it. Should it not, the app sends the movement, the buttons and the wheel as the mouse reports them without capture. The window is refused capture while a panel holds the focus, which is the case right after a press on a panel with a controller or a hand; the request then waits until the focus is back.
 
-Input goes off by itself when the system takes the capture away, and when the menu of the headset or its keyboard opens. While input is on, the two input buttons of the control panel read **Input off**. Otherwise **Input: app window** does what the click does, and **Input: this panel** asks for capture through the control panel instead, which was not tried yet.
+Input goes off by itself when the system takes the capture away, which a press on a panel with a controller or a hand does, and when the menu of the headset or its keyboard opens. A click of the mouse turns it on again. While input is on, the two input buttons of the control panel read **Input off**. Otherwise **Input: app window** does what the click does, and **Input: this panel** asks for capture through the control panel instead, which was not tried yet.
 
-Whether the keys of a keyboard connected to the headset reach an immersive app is not known: no key was pressed in the first test.
+The keys of a keyboard connected to the headset reach the window of the activity and go to the PC from there.
 
 **Next monitor** and Ctrl+Alt+F2 show the next monitor of the active PC on the main panel, which with two monitors swaps the two panels. **Next PC** and Ctrl+Alt+F1 make the next joined PC the active one. Only the active PC streams its image.
 
 ## What is not there yet
 
-- A panel for each monitor of every PC. There are two monitor panels, both for the active PC.
-- A PC with more than two monitors shows two of them.
+Asked for by the user on 2026-11-25, after the first test:
+
+- **Keeping the panels where they were put**, across starts of the app.
+- **Leaving a PC**, and with it the history of addresses and the choice of the PC for logs. The logs go to the first joined PC.
+- **Input for the headset instead of the PC**: with input off, the mouse and the keyboard should work the control panel. Today a mouse connected to the headset does not reach the panels of the app at all, so its buttons are pressed with a controller or a pinch of the hand.
+- **Sound**: there since v0.1.2, see above. Not there: the sound of more than one PC at a time, a volume of its own, and a codec for slow connections.
+
+Also open:
+
+- A panel for each monitor of every PC. There are two monitor panels, both for the active PC, and a PC with more than two monitors shows two of them.
 - Previews of passive PCs.
-- A place for the panels that is kept across sessions, and a handle to move them.
-- Leaving a PC, the history of addresses and the choice of the PC for logs. The logs go to the first joined PC.
-- The mouse on the panels of the app. A mouse connected to the headset does not reach them, so the buttons of the control panel are pressed with a controller or a pinch of the hand.
+- A handle to move a panel, modelled on the interface of the headset.
 
 ## Building
 
@@ -74,6 +82,7 @@ The headset is not connected by cable, so the logs sent to the receiver are the 
 | `CAP`, `UNCAP`, `KEY` | As in the phone app, with `route=` or `via=` saying whether the event came through the `panel` or the `window` of the activity. Of uncaptured movement every twentieth event is logged. `forwarded=true` on an `UNCAP` line marks an event that was sent to the PC without capture |
 | `FOCUS` | Focus of the window of the activity (`window=`) and of the control panel (`panel=`) |
 | `LIFECYCLE` | Activity state changes, and `session=` for the state of the VR session |
+| `AUDIO` | `started` with the sample rate and the size of the player's buffer, `ended` with the reason, `unsupported` for a receiver without sound. Every five seconds: the bit rate, `received_ms`, `dropped_ms` for sound thrown away because the player was full, `waiting_ms` for sound in the player, `starts` for how often sound began on an empty player, and `underruns` |
 | `ERROR` | A caught exception with the step it happened in |
 
 An uncaught exception is written to a file on the headset and sent as `CRASH` lines on the next start, so after a crash the app has to be started once more. A crash inside the native library of the SDK leaves no such record; the last `QUEST` line then shows how far the start got.
@@ -82,4 +91,4 @@ As everywhere in the project, a key that types a character is logged without say
 
 ## The next test
 
-What to do in the headset, and what each step answers, is in [docs/spatial-client-brief.md](../../docs/spatial-client-brief.md#the-test-of-v011).
+What is still open, and what the next test in the headset should look at, is in [docs/spatial-client-brief.md](../../docs/spatial-client-brief.md#what-is-still-open-after-these-tests).

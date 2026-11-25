@@ -21,7 +21,7 @@ The Gradle project has three modules:
 | Module | What it is |
 |---|---|
 | `app` | This app, for a phone: its screen, the accessibility service and the start-up |
-| `shared` | What this app and the Quest client have in common: the two protocols, `InputLink`, `VideoLink`, `RemoteLog`, `ReceiverInfo`, `Pcs`, `KeyForwarder` with `KeyTracker`, and `CaptureView`. The unit tests are here |
+| `shared` | What this app and the Quest client have in common: the protocols, `InputLink`, `VideoLink`, `AudioLink`, `RemoteLog`, `ReceiverInfo`, `Pcs`, `KeyForwarder` with `KeyTracker`, and `CaptureView`. The unit tests are here |
 | `quest` | The client for the Quest 3 in Meta Spatial SDK, described in [quest/README.md](quest/README.md) |
 
 `assembleDebug` builds both apps, and `:app:assembleDebug` or `:quest:assembleDebug` one of them.
@@ -126,6 +126,7 @@ seq    wall clock [ms]    time since boot [µs]    tag    message
 | `KEY` | Key event, with `forwarded` saying whether it was sent to the PC and `via` saying whether the accessibility service or the activity received it. A key that types a character is logged as `(character)` without its code, so that typed text never reaches a log |
 | `KEYSERVICE` | The accessibility service was turned on or off |
 | `VIDEO` | Start and end of the image stream of a PC, and every five seconds its size, pictures per second and bit rate |
+| `AUDIO` | Start and end of the sound of a PC, and every five seconds its bit rate, how much was dropped and how often the player ran empty. Written by the Quest client; this app plays no sound yet |
 | `PCS` | A PC was joined or left |
 | `SWITCH` | A switch of the active PC: from which to which, whether by key or by touch, and the state of the new PC's connections at that moment |
 | `BACK` | The "back" action was invoked |
