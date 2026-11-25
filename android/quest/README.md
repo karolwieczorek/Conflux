@@ -4,13 +4,13 @@ The client for the Quest 3, built with [Meta Spatial SDK](https://developers.met
 
 **Versions 0.1.0 to 0.1.2 were run on a Quest 3**, on 2026-11-25. In v0.1.2 two monitor panels, the mouse, the keyboard, the moving of panels and the sound of the PC work. What the tests showed is in the [brief](../../docs/spatial-client-brief.md#what-the-tests-of-the-client-showed).
 
-**Version 0.1.3 was built and has not been run.** It adds the settings panel and, with it, a panel for every monitor that is switched on. Where the text below describes these, it says what the code is meant to do. What a test of it should look at is in the [brief](../../docs/spatial-client-brief.md#the-test-of-v013).
+**Version 0.1.4 was built and has not been run**, and neither was v0.1.3 before it. They add the settings panel and, with it, a panel for every monitor that is switched on. Where the text below describes these, it says what the code is meant to do. What a test of it should look at is in the [brief](../../docs/spatial-client-brief.md#the-test-of-v014).
 
 ## What it does
 
 The app is an immersive app with passthrough: the room stays visible, and panels stand in it.
 
-- **A monitor panel for every monitor that is switched on**, of every joined PC. It is a video panel of Spatial SDK (`VideoSurfacePanelRegistration`), and the H.264 decoder of a `VideoLink` writes straight into its surface. Every monitor has an image connection of its own. Six such panels are registered, so six monitors can be on at a time; how many streams the headset decodes at once is not known.
+- **A monitor panel for every monitor that is switched on**, of every joined PC. It is a video panel of Spatial SDK (`VideoSurfacePanelRegistration`), and the H.264 decoder of a `VideoLink` writes straight into its surface. Every monitor has an image connection of its own. Six such panels are made when the app starts and stay hidden until a monitor needs one, so six monitors can be on at a time. How many streams the headset decodes at once is not known.
 - **The control panel** shows the state of the connections, of the monitor panels and of the input as text, and has the button that opens and closes the settings.
 - **The settings panel** is where everything is changed. It is described below.
 
@@ -85,7 +85,7 @@ The headset is not connected by cable, so the logs sent to the receiver are the 
 | Tag | Meaning |
 |---|---|
 | `SESSION` | Carries `client=quest` and the version of Spatial SDK, which tells its sessions from those of the phone app |
-| `QUEST` | A step of the start-up and of the panels, in order: `registerFeatures`, `onCreate before the SDK`, `onCreate after the SDK`, `asset loader set up`, `settings` with every stored value, `registerPanels`, `onSceneReady`. For a monitor panel, named `panel1` to `panel6`: `opened` with the PC and the monitor, `settings asked`, `surface received`, `picture` with the size the decoder reported, `resized`, `stream asked again` when the frame rate or bit rate changed, `closed`. `pc=N lists` when a PC named its monitors. `setting` for every change made in the settings panel, `settings opened` and `closed`, `panel moved` with the new place, `layout reset` |
+| `QUEST` | A step of the start-up and of the panels, in order: `registerFeatures`, `onCreate before the SDK`, `onCreate after the SDK`, `asset loader set up`, `settings` with every stored value, `registerPanels`, `onSceneReady`, and `created hidden` for each monitor panel and for the settings panel. For a monitor panel, named `panel1` to `panel6`: `settings asked`, `surface received`, `opened` with the PC and the monitor, `picture` with the size the decoder reported, `resized`, `stream asked again` when the frame rate or bit rate changed, `closed`. `pc=N lists` when a PC named its monitors. `setting` for every change made in the settings panel, `settings opened` and `closed`, `panel moved` with the new place, `layout reset` |
 | `STATE` | Every five seconds: input, whether it is switched on for a PC and for which, capture, focus of the window and of the two panels, every monitor panel in use with its PC, its monitor, the state of its stream and its count of pictures, the sound, the counters of movement with and without capture, and how many keys arrived through the window and through a panel |
 | `CAPTURE` | `input on` with the PC and what turned it on, `request` with the focus at that moment, `deferred` when the window has no focus yet, `state=on` or `state=off`, `not granted` when no answer came within a second, `input off` with the reason |
 | `CAP`, `UNCAP`, `KEY` | As in the phone app, with `route=` or `via=` saying whether the event came through the `window` of the activity or through the `control` or the `settings` panel. Of uncaptured movement every twentieth event is logged. `forwarded=true` on an `UNCAP` line marks an event that was sent to the PC without capture |
@@ -100,4 +100,4 @@ As everywhere in the project, a key that types a character is logged without say
 
 ## The next test
 
-The steps of the test of v0.1.3, and what each of them answers in the logs, are in [docs/spatial-client-brief.md](../../docs/spatial-client-brief.md#the-test-of-v013). What was open before it is listed [above them](../../docs/spatial-client-brief.md#what-is-still-open-after-these-tests).
+The steps of the test of v0.1.4, and what each of them answers in the logs, are in [docs/spatial-client-brief.md](../../docs/spatial-client-brief.md#the-test-of-v014). What was open before it is listed [above them](../../docs/spatial-client-brief.md#what-is-still-open-after-these-tests).

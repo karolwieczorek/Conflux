@@ -31,6 +31,7 @@ import com.meta.spatial.toolkit.QuadShapeOptions
 import com.meta.spatial.toolkit.Transform
 import com.meta.spatial.toolkit.UIPanelSettings
 import com.meta.spatial.toolkit.VideoSurfacePanelRegistration
+import com.meta.spatial.toolkit.Visible
 import com.meta.spatial.toolkit.ViewPanelRegistration
 import com.meta.spatial.vr.VRFeature
 import hypnagogia.conflux.shared.AudioLink
@@ -56,6 +57,10 @@ import kotlin.math.sin
  * the control panel with the state, and the settings panel, in which the
  * monitors, the input and the sound of each PC are switched on and off.
  *
+ * Every panel is made once, when the scene is ready, as the samples of the
+ * SDK do. A panel that is not in use is hidden, and showing a monitor shows
+ * one of them.
+ *
  * There is no cable to the headset, so every step that can fail is logged to
  * the receiver.
  *
@@ -69,7 +74,8 @@ class ImmersiveActivity : AppSystemActivity(), SettingsHost {
 
     /**
      * A video panel, and the monitor it shows while it is in use. The panels
-     * are registered once, and a monitor that is switched on takes a free one.
+     * are made once and hidden, and a monitor that is switched on takes a
+     * free one and shows it.
      */
     private class MonitorSlot(val number: Int, val panelId: Int, val angleDegrees: Float) {
         val name = "panel$number"
@@ -109,8 +115,9 @@ class ImmersiveActivity : AppSystemActivity(), SettingsHost {
     private var controls: ControlPanel? = null
     private var settings: SettingsPanel? = null
     private var settingsEntity: Entity? = null
+    private var settingsShown = false
 
-    /** The panels that exist, by the name their place is stored under. */
+    /** The panels that are shown, by the name their place is stored under. */
     private val placed = HashMap<String, Entity>()
 
     /** Where each of them was when it was last looked at. */
@@ -252,9 +259,35 @@ class ImmersiveActivity : AppSystemActivity(), SettingsHost {
             scene.enablePassthrough(QuestSettings.showRoom)
             step("scene set up, passthrough=${QuestSettings.showRoom}")
         }
+        // Every panel is made now, and those not in use are hidden. Up to
+        // v0.1.2 the panels were made here as well, and the MediaPlayer
+        // sample of the SDK makes its video panel hidden and shows it later.
         guarded("control entity") {
-            createPanel(PLACE_CONTROL, R.id.control_panel, controlPose())
+            val entity = Entity.create(Panel(R.id.control_panel), Transform(controlPose()), Grabbable())
+            showPanel(PLACE_CONTROL, entity, controlPose())
             step("control entity created size_m=${CONTROL_WIDTH_M}x$CONTROL_HEIGHT_M")
+        }
+        for (slot in slots) {
+            guarded("${slot.name} entity") {
+                val entity = Entity.create(
+                    Panel(slot.panelId),
+                    Transform(startPose(slot)),
+                    Grabbable(enabled = false),
+                    Visible(false),
+                )
+                slot.entity = entity
+                step("${slot.name}: entity=${entity.id} created hidden")
+            }
+        }
+        guarded("settings entity") {
+            val entity = Entity.create(
+                Panel(R.id.settings_panel),
+                Transform(settingsPose()),
+                Grabbable(enabled = false),
+                Visible(false),
+            )
+            settingsEntity = entity
+            step("settings entity=${entity.id} created hidden size_m=${SETTINGS_WIDTH_M}x$SETTINGS_HEIGHT_M")
         }
         sceneReady = true
         syncMonitors("scene ready")
@@ -311,23 +344,22 @@ class ImmersiveActivity : AppSystemActivity(), SettingsHost {
 
     // --- Panels and their places -------------------------------------------
 
-    /** Creates the panel [panelId] where it was last put, or at [start] when no place is stored for [place]. */
-    private fun createPanel(place: String, panelId: Int, start: Pose): Entity {
+    /**
+     * Shows [entity] where the panel [place] was last put, or at [start]
+     * when no place is stored for it, and lets it be grabbed.
+     */
+    private fun showPanel(place: String, entity: Entity, start: Pose) {
         val pose = storedPose(place) ?: start
-        val entity = Entity.create(Panel(panelId), Transform(pose), Grabbable())
+        entity.setComponents(Transform(pose), Grabbable(), Visible(true))
         placed[place] = entity
         lastPlace[place] = floats(pose)
-        return entity
     }
 
-    private fun removePanel(place: String, entity: Entity) {
-        if (placed[place] === entity) {
-            placed.remove(place)
-            lastPlace.remove(place)
-        }
-        // A little later, so that a decoder that still writes into the panel
-        // has let go of its surface, and a press that closes a panel is over.
-        handler.postDelayed({ guarded("destroy of $place") { entity.destroy() } }, DESTROY_DELAY_MS)
+    /** Hides [entity]. A hidden panel is not to be grabbed either, which the samples of the SDK see to as well. */
+    private fun hidePanel(place: String, entity: Entity) {
+        placed.remove(place)
+        lastPlace.remove(place)
+        entity.setComponents(Grabbable(enabled = false), Visible(false))
     }
 
     private fun storedPose(place: String): Pose? {
@@ -412,7 +444,6 @@ class ImmersiveActivity : AppSystemActivity(), SettingsHost {
         }
         slot.pc = pc
         slot.monitor = monitor
-        slot.surface = null
         slot.picturesBefore = 0
         slot.picturesPerSecond = 0f
         slot.fallbackLogged = false
@@ -426,14 +457,19 @@ class ImmersiveActivity : AppSystemActivity(), SettingsHost {
         link.onSizeChanged = { onPictureSize(slot, link) }
         slot.link = link
 
-        guarded("${slot.name} entity") {
-            val entity = createPanel(slot.place, slot.panelId, startPose(slot))
-            slot.entity = entity
-            step(
-                "${slot.name}: opened for pc=${pc.number} monitor_index=$monitor reason=\"$reason\" " +
-                    "entity=${entity.id} max_fps=${link.maxFps} max_bitrate_kbps=${link.maxBitrateKbps}",
-            )
+        step(
+            "${slot.name}: opened for pc=${pc.number} monitor_index=$monitor reason=\"$reason\" " +
+                "surface=${slot.surface != null} max_fps=${link.maxFps} max_bitrate_kbps=${link.maxBitrateKbps}",
+        )
+        guarded("${slot.name} show") {
+            val entity = slot.entity ?: throw IllegalStateException("the panel was never made")
+            val width = QuestSettings.panelWidthM
+            entity.setComponent(PanelDimensions(Vector2(width, width * slot.aspect)))
+            showPanel(slot.place, entity, startPose(slot))
         }
+        // The surface of a panel stays the same while it is hidden. A panel
+        // that has none yet starts its stream when the surface arrives.
+        slot.surface?.let { link.show(it, monitor) }
         return true
     }
 
@@ -444,23 +480,15 @@ class ImmersiveActivity : AppSystemActivity(), SettingsHost {
             it.close()
         }
         slot.link = null
-        slot.surface = null
-        slot.entity?.let { removePanel(slot.place, it) }
-        slot.entity = null
+        slot.entity?.let { entity -> guarded("${slot.name} hide") { hidePanel(slot.place, entity) } }
         slot.pc = null
     }
 
     private fun onMonitorSurface(slot: MonitorSlot, entity: Entity, surface: Surface, thread: String) {
-        val current = slot.entity
-        if (current == null || current.id != entity.id) {
-            // The surface of a panel that was closed in the meantime.
-            step("${slot.name}: surface of entity=${entity.id} ignored, the panel has entity=${current?.id}")
-            return
-        }
         slot.surface = surface
         step(
-            "${slot.name}: surface received valid=${surface.isValid} thread=\"$thread\" " +
-                "pc=${slot.pc?.number} monitor_index=${slot.monitor}",
+            "${slot.name}: surface received entity=${entity.id} valid=${surface.isValid} thread=\"$thread\" " +
+                "in_use=${slot.pc != null}",
         )
         slot.link?.show(surface, slot.monitor)
     }
@@ -478,6 +506,7 @@ class ImmersiveActivity : AppSystemActivity(), SettingsHost {
     }
 
     private fun resizePanel(slot: MonitorSlot) {
+        if (slot.pc == null) return
         val entity = slot.entity ?: return
         val width = QuestSettings.panelWidthM
         guarded("${slot.name} resize") {
@@ -680,7 +709,7 @@ class ImmersiveActivity : AppSystemActivity(), SettingsHost {
         controls = panel
         watch(panel, "control")
         panel.settingsButton.setOnClickListener {
-            if (settingsEntity == null) openSettings("button") else closeSettings()
+            if (settingsShown) closeSettings() else openSettings("button")
         }
         render()
         return panel
@@ -712,11 +741,13 @@ class ImmersiveActivity : AppSystemActivity(), SettingsHost {
     }
 
     private fun openSettings(by: String) {
-        if (settingsEntity != null || !sceneReady) return
-        guarded("settings entity") {
-            settingsEntity = createPanel(PLACE_SETTINGS, R.id.settings_panel, settingsPose())
+        val entity = settingsEntity ?: return
+        if (settingsShown) return
+        guarded("settings show") {
+            showPanel(PLACE_SETTINGS, entity, settingsPose())
+            settingsShown = true
             QuestSettings.settingsOpen = true
-            step("settings opened by=$by entity=${settingsEntity?.id}")
+            step("settings opened by=$by")
         }
         render()
     }
@@ -724,11 +755,11 @@ class ImmersiveActivity : AppSystemActivity(), SettingsHost {
     /** From [SettingsHost], and from the button of the control panel. */
     override fun closeSettings() {
         val entity = settingsEntity ?: return
-        settingsEntity = null
-        settings = null
+        if (!settingsShown) return
+        settingsShown = false
         QuestSettings.settingsOpen = false
         step("settings closed")
-        removePanel(PLACE_SETTINGS, entity)
+        guarded("settings hide") { hidePanel(PLACE_SETTINGS, entity) }
         render()
     }
 
@@ -766,7 +797,7 @@ class ImmersiveActivity : AppSystemActivity(), SettingsHost {
     }
 
     private fun render() {
-        settings?.refresh()
+        if (settingsShown) settings?.refresh()
         val panel = controls ?: return
         val text = StringBuilder()
         text.append("Conflux Quest v").append(QuestApp.version)
@@ -803,7 +834,7 @@ class ImmersiveActivity : AppSystemActivity(), SettingsHost {
         )
         text.append('\n').append("last event: ").append(lastEvent)
         panel.status.text = text
-        panel.settingsButton.text = if (settingsEntity == null) "Settings" else "Close the settings"
+        panel.settingsButton.text = if (settingsShown) "Close the settings" else "Settings"
     }
 
     private fun describe(link: VideoLink): String = buildString {
@@ -1192,7 +1223,6 @@ class ImmersiveActivity : AppSystemActivity(), SettingsHost {
 
         const val REFRESH_MS = 500L
         const val CAPTURE_ANSWER_MS = 1_000L
-        const val DESTROY_DELAY_MS = 300L
 
         /** A panel that moved by less than this, in metres or in parts of a turn, did not move. */
         const val PLACE_TOLERANCE = 0.005f

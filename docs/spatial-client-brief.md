@@ -174,13 +174,13 @@ Run on 2026-11-25 against receiver v0.1.2, in the log `conflux-20261125-010120.l
 
 Not said by the user: how far the sound lags behind the picture.
 
-### Version 0.1.3
+### Version 0.1.4
 
-Built on 2026-11-25 and not run yet. It adds the settings panel, described in the [README of the client](../android/quest/README.md#the-settings-panel), and changes how the monitors, the input and the sound are chosen: each joined PC has a switch for every one of its monitors, one for the mouse and the keyboard, and one for its sound. The main panel, the side panel and the active PC are gone. Every monitor that is on has a panel and an image connection of its own.
+Built on 2026-11-25 and not run yet, like v0.1.3 before it, which made and destroyed panels while the app ran and was replaced the same night. It adds the settings panel, described in the [README of the client](../android/quest/README.md#the-settings-panel), and changes how the monitors, the input and the sound are chosen: each joined PC has a switch for every one of its monitors, one for the mouse and the keyboard, and one for its sound. The main panel, the side panel and the active PC are gone. Every monitor that is on has a panel and an image connection of its own.
 
 What this version does that no test has shown yet:
 
-- **Panels are made and removed while the app runs.** Up to v0.1.2 every panel was made once, when the scene was ready. Now a monitor panel is made when its monitor is switched on and destroyed when it is switched off, and the settings panel when it is opened and closed.
+- **Panels are hidden and shown while the app runs.** Every panel is still made once, when the scene is ready: six monitor panels and the settings panel, all hidden with `Visible(false)` and not to be grabbed, which is how the MediaPlayer sample of the SDK treats its video panel. A monitor that is switched on shows a free panel, and one that is switched off hides it. What is new is that a hidden video panel gets a stream later, and another one after that, on the surface it was given once. In v0.1.1 a surface took a new decoder when the two monitors were swapped.
 - **More than two streams at once.** Two decoders ran side by side in v0.1.1. A third, for the PC in the cloud, was never tried.
 - **The place of a panel is read back** from its `Transform` and stored, and a stored place is used when the panel is made again.
 - **A frame rate and a bit rate are asked of the PC.** The protocol had the two fields from the start, and the app always sent zero.
@@ -190,17 +190,17 @@ What this version does that no test has shown yet:
 - The Windows key in the immersive app: whether the headset opens its menu on it. Input then goes off, which the code does when the session leaves the state `FOCUSED`.
 - The delay of the sound against the picture, and of the picture itself, as numbers.
 - A PC reached through Tailscale: the Shadow PC still runs receiver v0.1.1, which sends no sound, and uncompressed sound needs 1.5 Mbit/s there.
-- What the user asked for and is not built: the mouse and the keyboard for the panels of the app while input is off. Keeping the panels where they were put and leaving a PC are built in v0.1.3 and not tried.
+- What the user asked for and is not built: the mouse and the keyboard for the panels of the app while input is off. Keeping the panels where they were put and leaving a PC are built in v0.1.4 and not tried.
 
-## The test of v0.1.3
+## The test of v0.1.4
 
 The receiver has to run on the PCs. A mouse and a keyboard are connected to the headset, and a controller is at hand, because the settings are worked with it.
 
 | Step in the headset | What the log answers |
 |---|---|
-| Start the app and wait ten seconds | The start with the new panels: the `QUEST` steps up to `onSceneReady`, `panel1: opened` and `panel2: opened` for the two monitors of the PC, `surface received` for each, and `settings opened` |
-| Look around: two monitor panels, the control panel, and the settings panel to the left | Whether a panel made after the scene was ready appears, and where |
-| In the settings, open the page of the PC and switch monitor 2 off, then on again | `panel2: closed`, then `opened` with a new entity and `surface received`. Whether a panel can be destroyed and made again |
+| Start the app and wait ten seconds | The start with the new panels: the `QUEST` steps up to `onSceneReady`, `created hidden` for six monitor panels and the settings panel, `surface received` for each monitor panel, hidden or not, `panel1: opened` and `panel2: opened` for the two monitors of the PC, and `settings opened` |
+| Look around: two monitor panels, the control panel, and the settings panel to the left | Whether the four panels not in use are really out of sight, and whether a hidden panel can be grabbed by mistake |
+| In the settings, open the page of the PC and switch monitor 2 off, then on again | `panel2: closed`, then `opened` with `surface=true`, and `VIDEO started`. Whether a panel can be hidden and shown again, and takes a new stream on its surface |
 | Join the PC in the cloud on the page Connections | `PCS joined`, a third panel `opened`, and in the `STATE` lines three streams with their counts of pictures. The `VIDEO` lines show pictures per second and `dropped_by_decoder` for each |
 | Click the left mouse button, work on the PC, then switch **Mouse and keyboard** on for the other PC and click again | `CAPTURE input on pc=`, and that the input reaches the PC whose switch is on. `input pc=` when it moves |
 | Switch **Sound of this PC** on for the other PC | `sound: play pc=`, and `AUDIO started` or `unsupported` |
