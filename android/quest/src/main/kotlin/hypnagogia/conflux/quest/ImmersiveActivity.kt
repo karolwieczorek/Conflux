@@ -3,7 +3,6 @@ package hypnagogia.conflux.quest
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
-import android.os.SystemClock
 import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.MotionEvent
@@ -42,8 +41,8 @@ import hypnagogia.conflux.shared.Pcs
 import hypnagogia.conflux.shared.RemoteLog
 import hypnagogia.conflux.shared.VideoLink
 import java.io.File
+import java.util.Locale
 import kotlin.math.abs
-import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.roundToInt
 import kotlin.math.sin
@@ -51,66 +50,85 @@ import kotlin.math.sin
 /**
  * The immersive activity of the Quest client, built with Meta Spatial SDK.
  *
- * It puts three panels in space. Two monitor panels are video panels whose
- * surfaces the H.264 decoders of two [VideoLink]s write to directly: the main
- * one shows the chosen monitor of the active PC, the side one the next
- * monitor of that PC. The control panel holds plain Android views.
+ * Every monitor that is switched on, of every joined PC, has a panel of its
+ * own in space: a video panel whose surface the H.264 decoder of a
+ * [VideoLink] writes to directly. Two more panels hold plain Android views:
+ * the control panel with the state, and the settings panel, in which the
+ * monitors, the input and the sound of each PC are switched on and off.
  *
  * There is no cable to the headset, so every step that can fail is logged to
- * the receiver, and what is not known yet is tried in more than one way.
+ * the receiver.
  *
- * What the first test of v0.1.0 showed, and what the input below is built on:
- * a mouse connected to the headset sends its events to the window of the
- * activity, never to a panel, and they carry relative movement also without
- * pointer capture. A press on a panel with a controller or a hand moves the
- * focus to that panel, and the window of the activity is then refused capture.
+ * What the tests on the headset showed, and what the input below is built
+ * on: a mouse connected to the headset sends its events to the window of the
+ * activity, never to a panel. That window is granted pointer capture while
+ * it holds the focus. A press on a panel with a controller or a hand moves
+ * the focus to that panel, which ends the capture.
  */
-class ImmersiveActivity : AppSystemActivity() {
+class ImmersiveActivity : AppSystemActivity(), SettingsHost {
 
-    /** A video panel that shows one monitor. */
-    private class MonitorPanel(val name: String, val panelId: Int, val pose: Pose) {
+    /**
+     * A video panel, and the monitor it shows while it is in use. The panels
+     * are registered once, and a monitor that is switched on takes a free one.
+     */
+    private class MonitorSlot(val number: Int, val panelId: Int, val angleDegrees: Float) {
+        val name = "panel$number"
+        var pc: Pc? = null
+        var monitor = 0
         var entity: Entity? = null
         var surface: Surface? = null
-        var heightM = MONITOR_HEIGHT_M
+        var link: VideoLink? = null
+
+        /** Height of the picture divided by its width. */
+        var aspect = 9f / 16f
+
+        var picturesBefore = 0L
+        var picturesPerSecond = 0f
+        var fallbackLogged = false
+
+        /** The name under which the place of the panel of this monitor is stored. */
+        val place: String
+            get() = "monitor@${pc?.endpoint}#$monitor"
     }
 
     private val handler = Handler(Looper.getMainLooper())
 
-    // The user sits at the origin and looks along +z. Heights are from the floor.
-    private val mainPanel = MonitorPanel("main", R.id.monitor_panel, Pose(Vector3(0f, 1.3f, MONITOR_DISTANCE_M)))
-    private val sidePanel = MonitorPanel("side", R.id.monitor_panel_2, poseAround(SIDE_ANGLE_DEGREES))
+    // In the starting layout the first panel stands straight ahead and the
+    // others to its right and left in turn, all turned to the user.
+    private val slots = listOf(
+        MonitorSlot(1, R.id.monitor_panel_1, 0f),
+        MonitorSlot(2, R.id.monitor_panel_2, 55f),
+        MonitorSlot(3, R.id.monitor_panel_3, -55f),
+        MonitorSlot(4, R.id.monitor_panel_4, 110f),
+        MonitorSlot(5, R.id.monitor_panel_5, -110f),
+        MonitorSlot(6, R.id.monitor_panel_6, 165f),
+    )
 
-    /**
-     * The image of the side panel. [Pcs] holds one image connection per PC,
-     * so the second monitor of the active PC has a connection of its own here.
-     */
-    private var sideLink: VideoLink? = null
-    private var sideLinkPc: Pc? = null
+    private var sceneReady = false
 
     private var controls: ControlPanel? = null
+    private var settings: SettingsPanel? = null
+    private var settingsEntity: Entity? = null
 
-    /** Whether the sound of the active PC is played. Kept across starts of the app. */
-    private var soundOn = true
+    /** The panels that exist, by the name their place is stored under. */
+    private val placed = HashMap<String, Entity>()
 
-    /** True while the mouse and the keyboard are for the PC. */
+    /** Where each of them was when it was last looked at. */
+    private val lastPlace = HashMap<String, FloatArray>()
+
+    /** True while the mouse and the keyboard go to the PC. */
     private var inputOn = false
-
-    /** Where pointer capture was last asked for: [ROUTE_PANEL] or [ROUTE_WINDOW]. */
-    private var captureRoute = ROUTE_WINDOW
     private var pointerCaptured = false
 
-    /** Capture through the window of the activity is wanted and waits for that window to have the focus. */
+    /** Capture is wanted and waits for the window of the activity to have the focus. */
     private var capturePending = false
     private var windowTargetReady = false
     private var buttonState = 0
 
-    /** When input was last turned off, on the clock of SystemClock.elapsedRealtime. */
-    private var inputOffAt = 0L
-
     /** The release of the click that turned input on is not for the PC. */
     private var swallowRelease = false
 
-    /** Movement without capture comes in fractions of a pixel; what is left of them is carried over. */
+    /** Movement comes in fractions of a pixel once it is scaled; what is left of them is carried over. */
     private var carryX = 0f
     private var carryY = 0f
 
@@ -144,11 +162,21 @@ class ImmersiveActivity : AppSystemActivity() {
             step("asset loader set up")
         }
 
-        Pcs.onChanged = { showMonitors("pcs changed") }
-        Pcs.onSwitched = { showMonitors("switch") }
-        KeyForwarder.onScreenSwitch = { showNextMonitor("key") }
-        soundOn = getSharedPreferences(QuestApp.PREFS, MODE_PRIVATE).getBoolean(KEY_SOUND, true)
+        Pcs.onChanged = { onPcsChanged() }
+        Pcs.onSwitched = { onInputPcChanged() }
+        // The shortcut showed the next monitor while there was one main panel.
+        KeyForwarder.onScreenSwitch = { step("Ctrl+Alt+F2 does nothing: every monitor has a switch in the settings") }
+        chooseSoundPc()
         applySound("start")
+        step(
+            "settings width_m=${QuestSettings.panelWidthM} distance_m=${QuestSettings.distanceM} " +
+                "keep_places=${QuestSettings.keepPlaces} show_room=${QuestSettings.showRoom} " +
+                "input_enabled=${QuestSettings.inputEnabled} click_turns_input_on=${QuestSettings.clickTurnsInputOn} " +
+                "pointer_speed=${QuestSettings.pointerSpeed} sound_on=${QuestSettings.soundOn} " +
+                "sound_pc=${QuestSettings.soundPc} sound_follows_input=${QuestSettings.soundFollowsInput} " +
+                "max_fps=${QuestSettings.maxFps} max_bitrate_kbps=${QuestSettings.maxBitrateKbps} " +
+                "lower_rate_without_input=${QuestSettings.lowerRateWithoutInput}",
+        )
 
         for (id in InputDevice.getDeviceIds()) {
             val device = InputDevice.getDevice(id) ?: continue
@@ -159,36 +187,49 @@ class ImmersiveActivity : AppSystemActivity() {
 
     override fun registerPanels(): List<PanelRegistration> {
         step("registerPanels")
-        return listOf(
-            monitorRegistration(mainPanel),
-            monitorRegistration(sidePanel),
-            ViewPanelRegistration(
-                R.id.control_panel,
-                { _, context ->
-                    step("control panel view asked thread=\"${Thread.currentThread().name}\"")
-                    buildControls(ControlPanel(context))
-                },
-                {
-                    UIPanelSettings(
-                        shape = QuadShapeOptions(width = CONTROL_WIDTH_M, height = CONTROL_HEIGHT_M),
-                        display = DpDisplayOptions(width = CONTROL_WIDTH_DP, height = CONTROL_HEIGHT_DP),
-                    )
-                },
-            ),
+        val registrations = ArrayList<PanelRegistration>()
+        for (slot in slots) registrations += monitorRegistration(slot)
+        registrations += ViewPanelRegistration(
+            R.id.control_panel,
+            { _, context ->
+                step("control panel view asked thread=\"${Thread.currentThread().name}\"")
+                buildControls(ControlPanel(context))
+            },
+            {
+                UIPanelSettings(
+                    shape = QuadShapeOptions(width = CONTROL_WIDTH_M, height = CONTROL_HEIGHT_M),
+                    display = DpDisplayOptions(width = CONTROL_WIDTH_DP, height = CONTROL_HEIGHT_DP),
+                )
+            },
         )
+        registrations += ViewPanelRegistration(
+            R.id.settings_panel,
+            { _, context ->
+                step("settings panel view asked")
+                buildSettings(SettingsPanel(context, this))
+            },
+            {
+                UIPanelSettings(
+                    shape = QuadShapeOptions(width = SETTINGS_WIDTH_M, height = SETTINGS_HEIGHT_M),
+                    display = DpDisplayOptions(width = SETTINGS_WIDTH_DP, height = SETTINGS_HEIGHT_DP),
+                )
+            },
+        )
+        return registrations
     }
 
-    private fun monitorRegistration(panel: MonitorPanel) = VideoSurfacePanelRegistration(
-        panel.panelId,
-        // The first test showed the main thread here; the SDK does not promise it.
-        surfaceConsumer = { _, surface ->
+    private fun monitorRegistration(slot: MonitorSlot) = VideoSurfacePanelRegistration(
+        slot.panelId,
+        // The tests showed the main thread here; the SDK does not promise it.
+        surfaceConsumer = { entity, surface ->
             val thread = Thread.currentThread().name
-            handler.post { guarded("${panel.name} surface") { onMonitorSurface(panel, surface, thread) } }
+            handler.post { guarded("${slot.name} surface") { onMonitorSurface(slot, entity, surface, thread) } }
         },
         settingsCreator = {
-            step("${panel.name} panel settings asked")
+            val width = QuestSettings.panelWidthM
+            step("${slot.name}: settings asked size_m=${width}x${width * slot.aspect}")
             MediaPanelSettings(
-                shape = QuadShapeOptions(width = MONITOR_WIDTH_M, height = MONITOR_HEIGHT_M),
+                shape = QuadShapeOptions(width = width, height = width * slot.aspect),
                 // The reference says a surface panel ignores this. It is set
                 // to the size of a monitor in case it does not.
                 display = PixelDisplayOptions(width = 1920, height = 1080),
@@ -208,27 +249,16 @@ class ImmersiveActivity : AppSystemActivity() {
                 sunDirection = -Vector3(1f, 3f, 2f),
             )
             // The room stays visible, and with it the keyboard and the mouse.
-            scene.enablePassthrough(true)
-            step("scene set up, passthrough asked for")
-        }
-        for (panel in listOf(mainPanel, sidePanel)) {
-            guarded("${panel.name} entity") {
-                panel.entity = Entity.create(Panel(panel.panelId), Transform(panel.pose), Grabbable())
-                // `forward` shows afterwards whether the turned panel faces the user.
-                step(
-                    "${panel.name} entity created size_m=${MONITOR_WIDTH_M}x$MONITOR_HEIGHT_M " +
-                        "at=${panel.pose.t} forward=${panel.pose.forward()}",
-                )
-            }
+            scene.enablePassthrough(QuestSettings.showRoom)
+            step("scene set up, passthrough=${QuestSettings.showRoom}")
         }
         guarded("control entity") {
-            Entity.create(
-                Panel(R.id.control_panel),
-                Transform(Pose(Vector3(0f, 0.6f, 1.3f))),
-                Grabbable(),
-            )
+            createPanel(PLACE_CONTROL, R.id.control_panel, controlPose())
             step("control entity created size_m=${CONTROL_WIDTH_M}x$CONTROL_HEIGHT_M")
         }
+        sceneReady = true
+        syncMonitors("scene ready")
+        if (QuestSettings.settingsOpen) openSettings("start")
     }
 
     override fun onSessionStateChanged(state: SessionState) {
@@ -255,19 +285,20 @@ class ImmersiveActivity : AppSystemActivity() {
     }
 
     override fun onDestroy() {
-        handler.removeCallbacks(refresh)
-        handler.removeCallbacks(captureCheck)
+        handler.removeCallbacksAndMessages(null)
         Pcs.onChanged = null
         Pcs.onSwitched = null
         KeyForwarder.onScreenSwitch = null
         KeyForwarder.capturing = false
         Pcs.releaseAll()
-        for (pc in Pcs.list) {
-            pc.video.onSizeChanged = null
-            pc.video.hide()
-            pc.audio.play(false)
+        for (slot in slots) {
+            slot.link?.let {
+                it.onSizeChanged = null
+                it.close()
+            }
+            slot.link = null
         }
-        closeSideLink()
+        for (pc in Pcs.list) pc.audio.play(false)
         RemoteLog.log("LIFECYCLE", "destroy finishing=$isFinishing")
         super.onDestroy()
     }
@@ -278,177 +309,454 @@ class ImmersiveActivity : AppSystemActivity() {
         if (hasFocus && inputOn && capturePending && !pointerCaptured) requestCapture("focus")
     }
 
+    // --- Panels and their places -------------------------------------------
+
+    /** Creates the panel [panelId] where it was last put, or at [start] when no place is stored for [place]. */
+    private fun createPanel(place: String, panelId: Int, start: Pose): Entity {
+        val pose = storedPose(place) ?: start
+        val entity = Entity.create(Panel(panelId), Transform(pose), Grabbable())
+        placed[place] = entity
+        lastPlace[place] = floats(pose)
+        return entity
+    }
+
+    private fun removePanel(place: String, entity: Entity) {
+        if (placed[place] === entity) {
+            placed.remove(place)
+            lastPlace.remove(place)
+        }
+        // A little later, so that a decoder that still writes into the panel
+        // has let go of its surface, and a press that closes a panel is over.
+        handler.postDelayed({ guarded("destroy of $place") { entity.destroy() } }, DESTROY_DELAY_MS)
+    }
+
+    private fun storedPose(place: String): Pose? {
+        if (!QuestSettings.keepPlaces) return null
+        val values = QuestSettings.place(place) ?: return null
+        return Pose(Vector3(values[0], values[1], values[2]), Quaternion(values[3], values[4], values[5], values[6]))
+    }
+
+    /** Stores the place of every panel that was moved since this last looked. */
+    private fun savePlaces() {
+        if (!QuestSettings.keepPlaces) return
+        for ((place, entity) in placed) {
+            guarded("place of $place") {
+                val now = floats(entity.getComponent<Transform>().transform)
+                val before = lastPlace[place]
+                if (before == null || before.indices.any { abs(before[it] - now[it]) > PLACE_TOLERANCE }) {
+                    lastPlace[place] = now
+                    QuestSettings.setPlace(place, now)
+                    step("panel moved place=$place to=${now.joinToString(",") { "%.2f".format(Locale.ROOT, it) }}")
+                }
+            }
+        }
+    }
+
+    /** From [SettingsHost]: puts every panel back where the starting layout has it. */
+    override fun resetLayout() {
+        QuestSettings.clearPlaces()
+        step("layout reset distance_m=${QuestSettings.distanceM}")
+        for (slot in slots) {
+            if (slot.pc != null) movePanel(slot.place, startPose(slot))
+        }
+        movePanel(PLACE_CONTROL, controlPose())
+        movePanel(PLACE_SETTINGS, settingsPose())
+        lastEvent = "layout reset"
+    }
+
+    private fun movePanel(place: String, pose: Pose) {
+        val entity = placed[place] ?: return
+        guarded("move of $place") {
+            entity.setComponent(Transform(pose))
+            lastPlace[place] = floats(pose)
+        }
+    }
+
+    private fun startPose(slot: MonitorSlot) =
+        poseAround(slot.angleDegrees, QuestSettings.distanceM, MONITOR_CENTRE_HEIGHT_M)
+
     // --- The monitor panels ------------------------------------------------
 
-    private fun onMonitorSurface(panel: MonitorPanel, surface: Surface, thread: String) {
-        panel.surface = surface
-        step("${panel.name} panel surface received valid=${surface.isValid} thread=\"$thread\"")
-        showMonitors("${panel.name} surface")
+    /** Indexes of the monitors of [pc] that are to be shown. */
+    private fun wantedMonitors(pc: Pc): Set<Int> {
+        val endpoint = pc.endpoint.toString()
+        // Before anything was chosen for a PC its first monitor is shown,
+        // which is also how the app learns which monitors the PC has.
+        val chosen = QuestSettings.monitorsOn(endpoint) ?: setOf(0)
+        val count = QuestSettings.knownMonitors(endpoint).size
+        return if (count > 0) chosen.filter { it < count }.toSet() else chosen
     }
 
-    /** Shows the chosen monitor of the active PC on the main panel and its next monitor on the side panel. */
-    private fun showMonitors(reason: String) {
-        val pc = Pcs.active
-        // The sound follows the active PC as the picture does.
-        applySound(reason)
-        // The image connections of [Pcs] are for the main panel, and only the active PC streams.
-        for (other in Pcs.list) {
-            if (other === pc) continue
-            other.video.onSizeChanged = null
-            other.video.hide()
+    private fun slotOf(pc: Pc, monitor: Int) = slots.firstOrNull { it.pc === pc && it.monitor == monitor }
+
+    /** Gives every monitor that is on a panel and a stream, and takes both from the others. */
+    private fun syncMonitors(reason: String) {
+        if (!sceneReady) return
+        for (slot in slots) {
+            val pc = slot.pc ?: continue
+            if (pc !in Pcs.list || slot.monitor !in wantedMonitors(pc)) closeSlot(slot, reason)
         }
-        val surface = mainPanel.surface
-        if (surface == null || pc == null) {
-            step("main: nothing shown reason=\"$reason\" surface=${surface != null} pc=${pc?.number}")
-        } else {
-            pc.video.onSizeChanged = {
-                onPictureSize(mainPanel, pc.video, "pc=${pc.number}")
-                // Only now is it known how many monitors the PC has.
-                showSide("main picture")
+        for (pc in Pcs.list) {
+            for (monitor in wantedMonitors(pc).sorted()) {
+                if (slotOf(pc, monitor) == null) openSlot(pc, monitor, reason)
             }
-            step("main: show pc=${pc.number} monitor_index=${pc.monitor} reason=\"$reason\" image=${pc.video.state}")
-            pc.video.show(surface, pc.monitor)
         }
-        showSide(reason)
     }
 
-    private fun showSide(reason: String) {
-        val pc = Pcs.active
-        if (sideLinkPc !== pc) closeSideLink()
-        val surface = sidePanel.surface
-        if (surface == null || pc == null) return
-        val count = pc.video.monitors.size
-        if (count < 2) {
-            // Also before the PC has listed its monitors; this is called again then.
-            sideLink?.hide()
+    /** Returns false when every panel is in use. */
+    private fun openSlot(pc: Pc, monitor: Int, reason: String): Boolean {
+        val slot = slots.firstOrNull { it.pc == null }
+        if (slot == null) {
+            step("no panel left for pc=${pc.number} monitor_index=$monitor, all ${slots.size} are in use")
+            return false
+        }
+        slot.pc = pc
+        slot.monitor = monitor
+        slot.surface = null
+        slot.picturesBefore = 0
+        slot.picturesPerSecond = 0f
+        slot.fallbackLogged = false
+        // The size the PC listed gives the panel its shape before the first picture.
+        val known = QuestSettings.knownMonitors(pc.endpoint.toString()).getOrNull(monitor)
+        slot.aspect = if (known != null) known.height.toFloat() / known.width else 9f / 16f
+
+        val link = VideoLink("pc=${pc.number} monitor=${monitor + 1}", pc.endpoint)
+        link.maxFps = fpsFor(pc)
+        link.maxBitrateKbps = QuestSettings.maxBitrateKbps
+        link.onSizeChanged = { onPictureSize(slot, link) }
+        slot.link = link
+
+        guarded("${slot.name} entity") {
+            val entity = createPanel(slot.place, slot.panelId, startPose(slot))
+            slot.entity = entity
+            step(
+                "${slot.name}: opened for pc=${pc.number} monitor_index=$monitor reason=\"$reason\" " +
+                    "entity=${entity.id} max_fps=${link.maxFps} max_bitrate_kbps=${link.maxBitrateKbps}",
+            )
+        }
+        return true
+    }
+
+    private fun closeSlot(slot: MonitorSlot, reason: String) {
+        step("${slot.name}: closed, was pc=${slot.pc?.number} monitor_index=${slot.monitor} reason=\"$reason\"")
+        slot.link?.let {
+            it.onSizeChanged = null
+            it.close()
+        }
+        slot.link = null
+        slot.surface = null
+        slot.entity?.let { removePanel(slot.place, it) }
+        slot.entity = null
+        slot.pc = null
+    }
+
+    private fun onMonitorSurface(slot: MonitorSlot, entity: Entity, surface: Surface, thread: String) {
+        val current = slot.entity
+        if (current == null || current.id != entity.id) {
+            // The surface of a panel that was closed in the meantime.
+            step("${slot.name}: surface of entity=${entity.id} ignored, the panel has entity=${current?.id}")
             return
         }
-        val index = (pc.monitor.coerceIn(0, count - 1) + 1) % count
-        val link = sideLink ?: VideoLink("pc=${pc.number} side", pc.endpoint).also { created ->
-            sideLink = created
-            sideLinkPc = pc
-            created.onSizeChanged = { onPictureSize(sidePanel, created, "pc=${pc.number} side") }
-            step("side: second image connection to pc=${pc.number} created")
-        }
-        if (link.state == VideoLink.State.OFF || link.shownMonitor != index) {
-            step("side: show pc=${pc.number} monitor_index=$index of=$count reason=\"$reason\" image=${link.state}")
-        }
-        link.show(surface, index)
+        slot.surface = surface
+        step(
+            "${slot.name}: surface received valid=${surface.isValid} thread=\"$thread\" " +
+                "pc=${slot.pc?.number} monitor_index=${slot.monitor}",
+        )
+        slot.link?.show(surface, slot.monitor)
     }
 
-    /** Plays the sound of the active PC, and of no other, while sound is on. */
+    /** The decoder reported the size of the picture, so the panel takes its shape. */
+    private fun onPictureSize(slot: MonitorSlot, link: VideoLink) {
+        if (slot.link !== link || link.width <= 0 || link.height <= 0) return
+        val aspect = link.height.toFloat() / link.width
+        step("${slot.name}: picture size=${link.width}x${link.height} decoder_monitor=${link.shownMonitor + 1}")
+        // Only on a real change: if resizing makes the SDK hand out a new
+        // surface, the stream starts again and reports its size once more.
+        if (abs(aspect - slot.aspect) < 0.001f) return
+        slot.aspect = aspect
+        resizePanel(slot)
+    }
+
+    private fun resizePanel(slot: MonitorSlot) {
+        val entity = slot.entity ?: return
+        val width = QuestSettings.panelWidthM
+        guarded("${slot.name} resize") {
+            entity.setComponent(PanelDimensions(Vector2(width, width * slot.aspect)))
+            step("${slot.name}: resized to_m=${width}x${width * slot.aspect}")
+        }
+    }
+
+    /**
+     * Stores the monitors a PC listed, and switches all of them on for a PC
+     * nothing was chosen for yet. A PC lists its monitors on every image
+     * connection, so any panel of that PC can tell.
+     */
+    private fun learnMonitors() {
+        var changed = false
+        for (pc in Pcs.list) {
+            val listed = slots.firstOrNull { it.pc === pc && it.link?.monitors?.isNotEmpty() == true }
+                ?.link?.monitors ?: continue
+            val endpoint = pc.endpoint.toString()
+            val known = QuestSettings.knownMonitors(endpoint)
+            val same = known.size == listed.size && known.indices.all {
+                known[it].width == listed[it].width && known[it].height == listed[it].height &&
+                    known[it].primary == listed[it].primary
+            }
+            if (!same) {
+                QuestSettings.setKnownMonitors(endpoint, listed.map { KnownMonitor(it.width, it.height, it.primary) })
+                step("pc=${pc.number} lists ${listed.size} monitors: ${listed.joinToString(" ") { "${it.width}x${it.height}" }}")
+                changed = true
+            }
+            if (QuestSettings.monitorsOn(endpoint) == null) {
+                QuestSettings.setMonitorsOn(endpoint, listed.indices.toSet())
+                step("pc=${pc.number}: nothing was chosen yet, so all ${listed.size} monitors are switched on")
+                changed = true
+            }
+        }
+        if (changed) syncMonitors("monitors listed")
+    }
+
+    /** Counts the pictures of every panel, and notices a PC that shows another monitor than asked. */
+    private fun measurePanels(seconds: Float) {
+        for (slot in slots) {
+            val link = slot.link ?: continue
+            val pictures = link.pictures.get()
+            slot.picturesPerSecond = (pictures - slot.picturesBefore) / seconds
+            slot.picturesBefore = pictures
+            if (link.state == VideoLink.State.STREAMING && link.shownMonitor != slot.monitor && !slot.fallbackLogged) {
+                slot.fallbackLogged = true
+                step("${slot.name}: the PC shows monitor_index=${link.shownMonitor} instead of ${slot.monitor}")
+            }
+        }
+    }
+
+    /** The frame rate asked for the monitors of [pc]. */
+    private fun fpsFor(pc: Pc): Int =
+        if (QuestSettings.lowerRateWithoutInput && pc !== Pcs.active) QuestSettings.LOWER_FPS else QuestSettings.maxFps
+
+    /** Starts again every stream whose frame rate or bit rate is no longer the one wanted. */
+    private fun applyRates(reason: String) {
+        for (slot in slots) {
+            val link = slot.link ?: continue
+            val pc = slot.pc ?: continue
+            val fps = fpsFor(pc)
+            val kbps = QuestSettings.maxBitrateKbps
+            if (link.maxFps == fps && link.maxBitrateKbps == kbps) continue
+            link.maxFps = fps
+            link.maxBitrateKbps = kbps
+            link.restart()
+            step("${slot.name}: stream asked again max_fps=$fps max_bitrate_kbps=$kbps reason=\"$reason\"")
+        }
+    }
+
+    private fun applyWidth() {
+        for (slot in slots) resizePanel(slot)
+    }
+
+    // --- From the settings panel: monitors ---------------------------------
+
+    override fun isMonitorOn(pc: Pc, monitor: Int) = monitor in wantedMonitors(pc)
+
+    override fun setMonitorOn(pc: Pc, monitor: Int, on: Boolean) {
+        val endpoint = pc.endpoint.toString()
+        val chosen = wantedMonitors(pc).toMutableSet()
+        if (on) chosen += monitor else chosen -= monitor
+        QuestSettings.setMonitorsOn(endpoint, chosen)
+        step("setting pc=${pc.number} monitor_index=$monitor on=$on, now on: ${Stored.encodeIndexes(chosen)}")
+        syncMonitors("settings")
+        if (on && slotOf(pc, monitor) == null) {
+            // No panel was free, so the switch goes back.
+            QuestSettings.setMonitorsOn(endpoint, chosen - monitor)
+            lastEvent = "all ${slots.size} monitor panels are in use"
+        }
+        render()
+    }
+
+    override fun monitorStatus(pc: Pc, monitor: Int): String {
+        if (!isMonitorOn(pc, monitor)) return ""
+        val slot = slotOf(pc, monitor) ?: return "no panel is free"
+        val link = slot.link ?: return ""
+        return when {
+            slot.surface == null -> "waiting for its panel"
+            link.state == VideoLink.State.STREAMING ->
+                String.format(Locale.ROOT, "%.0f pictures per second", slot.picturesPerSecond)
+            else -> "connecting" + (link.lastError?.let { " · $it" } ?: "")
+        }
+    }
+
+    // --- From the settings panel: connections ------------------------------
+
+    override fun leave(pc: Pc) {
+        step("leave pc=${pc.number} asked in the settings")
+        if (isInputTarget(pc)) {
+            // Otherwise the next click of the mouse would go to another PC,
+            // which nobody chose for the input.
+            QuestSettings.inputEnabled = false
+            if (inputOn) inputOff("the PC is left")
+        }
+        Pcs.leave(pc)
+    }
+
+    /** A PC was joined or left. */
+    private fun onPcsChanged() {
+        syncMonitors("pcs changed")
+        chooseSoundPc()
+        applySound("pcs changed")
+        applyRates("pcs changed")
+        render()
+    }
+
+    /** The PC that gets the input changed, by the settings or by Ctrl+Alt+F1. */
+    private fun onInputPcChanged() {
+        val pc = Pcs.active
+        step("input pc=${pc?.number} enabled=${QuestSettings.inputEnabled} on=$inputOn")
+        // Not while input is switched off for every PC: the PC that is first
+        // in the list after another was left is nobody's choice.
+        if (pc != null && QuestSettings.inputEnabled && QuestSettings.soundOn && QuestSettings.soundFollowsInput) {
+            QuestSettings.soundPc = pc.endpoint.toString()
+        }
+        applySound("input moved")
+        applyRates("input moved")
+        render()
+    }
+
+    // --- Sound -------------------------------------------------------------
+
+    /** Before a PC was chosen for the sound, it is the one that has the input, as it was in v0.1.2. */
+    private fun chooseSoundPc() {
+        if (QuestSettings.soundPc == null) Pcs.active?.let { QuestSettings.soundPc = it.endpoint.toString() }
+    }
+
+    override fun isSoundOn(pc: Pc) = QuestSettings.soundOn && QuestSettings.soundPc == pc.endpoint.toString()
+
+    override fun setSoundOn(pc: Pc, on: Boolean) {
+        // One PC is heard at a time, so switching one on switches the other off.
+        if (on) {
+            QuestSettings.soundOn = true
+            QuestSettings.soundPc = pc.endpoint.toString()
+        } else if (isSoundOn(pc)) {
+            QuestSettings.soundOn = false
+        }
+        step("setting sound pc=${pc.number} on=$on")
+        applySound("settings")
+        render()
+    }
+
+    override fun soundStatus(pc: Pc): String = when (pc.audio.state) {
+        AudioLink.State.PLAYING -> "Playing" + if (pc.audio.sampleRate > 0) " · ${pc.audio.sampleRate} Hz" else ""
+        AudioLink.State.CONNECTING -> "Connecting" + (pc.audio.lastError?.let { " · $it" } ?: "")
+        AudioLink.State.UNSUPPORTED -> "The receiver of this PC is older than v0.1.2 and sends no sound."
+        AudioLink.State.OFF -> if (isSoundOn(pc)) "Starting" else "Off"
+    }
+
+    /** Plays the sound of the PC it is switched on for, and of no other. */
     private fun applySound(reason: String) {
         for (pc in Pcs.list) {
-            val play = soundOn && pc === Pcs.active
-            if (play && pc.audio.state == AudioLink.State.OFF) {
-                step("sound: play pc=${pc.number} reason=\"$reason\"")
-            }
+            val play = isSoundOn(pc)
+            if (play && pc.audio.state == AudioLink.State.OFF) step("sound: play pc=${pc.number} reason=\"$reason\"")
             pc.audio.play(play)
         }
     }
 
-    private fun toggleSound() {
-        soundOn = !soundOn
-        getSharedPreferences(QuestApp.PREFS, MODE_PRIVATE).edit().putBoolean(KEY_SOUND, soundOn).apply()
-        step("sound: ${if (soundOn) "on" else "off"} by=button")
-        applySound("button")
+    // --- From the settings panel: values that apply to all ------------------
+
+    override fun settingChanged(what: String) {
+        step("setting $what")
+        guarded("setting $what") {
+            when {
+                what.startsWith("panel_width_m") -> applyWidth()
+                what.startsWith("show_room") -> scene.enablePassthrough(QuestSettings.showRoom)
+                what.startsWith("image_") -> applyRates("settings")
+                // Every panel counts as moved, so that its place is stored now.
+                what.startsWith("keep_places") -> lastPlace.clear()
+            }
+        }
         render()
     }
 
-    private fun closeSideLink() {
-        sideLink?.let {
-            it.onSizeChanged = null
-            it.close()
-            step("side: image connection closed")
-        }
-        sideLink = null
-        sideLinkPc = null
-    }
-
-    private fun showNextMonitor(by: String) {
-        val pc = Pcs.active ?: return
-        val count = pc.video.monitors.size
-        if (count < 2) {
-            step("next monitor asked by=$by, but the PC lists $count")
-            return
-        }
-        // With two monitors this swaps the main panel and the side panel.
-        Pcs.setMonitor(pc, (pc.video.shownMonitor + 1) % count)
-        showMonitors("next monitor by=$by")
-    }
-
-    /** The decoder reported the size of the picture, so the panel takes its shape. */
-    private fun onPictureSize(panel: MonitorPanel, link: VideoLink, label: String) {
-        val width = link.width
-        val height = link.height
-        if (width <= 0 || height <= 0) return
-        val heightM = MONITOR_WIDTH_M * height / width
-        step("${panel.name}: picture $label size=${width}x$height panel_m=${MONITOR_WIDTH_M}x$heightM")
-        // Only on a real change: if resizing makes the SDK hand out a new
-        // surface, the stream starts again and reports its size once more.
-        if (abs(heightM - panel.heightM) < 0.001f) return
-        guarded("${panel.name} panel resize") {
-            panel.heightM = heightM
-            panel.entity?.setComponent(PanelDimensions(Vector2(MONITOR_WIDTH_M, heightM)))
-            step("${panel.name}: panel resized to_m=${MONITOR_WIDTH_M}x$heightM")
-        }
-    }
-
-    // --- The control panel -------------------------------------------------
+    // --- The control panel and the settings panel --------------------------
 
     private fun buildControls(panel: ControlPanel): View {
         controls = panel
-        panel.onKey = { onKey(it, ROUTE_PANEL) }
-        panel.onPointer = { onUncapturedEvent(it, ROUTE_PANEL) }
-        panel.captureView.captureListener = { onCaptureChanged(it, ROUTE_PANEL) }
-        panel.captureView.eventListener = { onCapturedEvent(it, ROUTE_PANEL) }
-        panel.joinButton.setOnClickListener { guarded("join") { joinFromField(panel) } }
-        panel.panelInputButton.setOnClickListener { onInputButton(ROUTE_PANEL) }
-        panel.windowInputButton.setOnClickListener { onInputButton(ROUTE_WINDOW) }
-        panel.monitorButton.setOnClickListener { showNextMonitor("button") }
-        panel.pcButton.setOnClickListener { Pcs.switchToNext("button") }
-        panel.soundButton.setOnClickListener { toggleSound() }
-        panel.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
-            override fun onViewAttachedToWindow(view: View) {
-                step(
-                    "control panel attached density=${view.resources.displayMetrics.density} " +
-                        "windowFocus=${view.hasWindowFocus()}",
-                )
-            }
-
-            override fun onViewDetachedFromWindow(view: View) = step("control panel detached")
-        })
-        panel.viewTreeObserver.addOnWindowFocusChangeListener { focused ->
-            RemoteLog.log("FOCUS", "panel=$focused captured=$pointerCaptured input=$inputOn")
+        watch(panel, "control")
+        panel.settingsButton.setOnClickListener {
+            if (settingsEntity == null) openSettings("button") else closeSettings()
         }
         render()
         return panel
     }
 
-    private fun joinFromField(panel: ControlPanel) {
-        val targets = RemoteLog.parseEndpoints(panel.address.text.toString())
-        if (targets == null) {
-            panel.address.error = "Enter an address as host or host:port"
-            return
+    private fun buildSettings(panel: SettingsPanel): View {
+        settings = panel
+        watch(panel, "settings")
+        return panel
+    }
+
+    /** Logs what reaches a panel: its keys, its pointer events and its focus. */
+    private fun watch(panel: PanelRoot, name: String) {
+        panel.onKey = { onKey(it, name) }
+        panel.onPointer = { onUncapturedEvent(it, name) }
+        panel.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+            override fun onViewAttachedToWindow(view: View) {
+                step(
+                    "$name panel attached density=${view.resources.displayMetrics.density} " +
+                        "windowFocus=${view.hasWindowFocus()}",
+                )
+            }
+
+            override fun onViewDetachedFromWindow(view: View) = step("$name panel detached")
+        })
+        panel.viewTreeObserver.addOnWindowFocusChangeListener { focused ->
+            RemoteLog.log("FOCUS", "$name=$focused captured=$pointerCaptured input=$inputOn")
         }
-        panel.address.text.clear()
-        for (target in targets) Pcs.join(target)
+    }
+
+    private fun openSettings(by: String) {
+        if (settingsEntity != null || !sceneReady) return
+        guarded("settings entity") {
+            settingsEntity = createPanel(PLACE_SETTINGS, R.id.settings_panel, settingsPose())
+            QuestSettings.settingsOpen = true
+            step("settings opened by=$by entity=${settingsEntity?.id}")
+        }
+        render()
+    }
+
+    /** From [SettingsHost], and from the button of the control panel. */
+    override fun closeSettings() {
+        val entity = settingsEntity ?: return
+        settingsEntity = null
+        settings = null
+        QuestSettings.settingsOpen = false
+        step("settings closed")
+        removePanel(PLACE_SETTINGS, entity)
+        render()
     }
 
     private val refresh = object : Runnable {
         override fun run() {
-            render()
+            ticks++
+            guarded("refresh") {
+                learnMonitors()
+                if (ticks % 4 == 0) {
+                    measurePanels(seconds = 4 * REFRESH_MS / 1000f)
+                    savePlaces()
+                }
+                render()
+            }
             // Every five seconds the state goes to the log as well, so that a
             // test leaves a trace even when nothing is pressed.
-            if (++ticks % 10 == 0) {
+            if (ticks % 10 == 0) {
+                val panels = slots.filter { it.pc != null }.joinToString(" ") { slot ->
+                    "${slot.name}=pc${slot.pc?.number}/m${slot.monitor + 1}:${slot.link?.state}:" +
+                        "${slot.link?.pictures?.get()}"
+                }
                 RemoteLog.log(
                     "STATE",
-                    "input=$inputOn captured=$pointerCaptured pending=$capturePending route=$captureRoute " +
-                        "activityFocus=${hasWindowFocus()} panelFocus=${controls?.hasWindowFocus()} " +
-                        "pcs=${Pcs.list.size} active=${Pcs.active?.number} " +
-                        "image=${Pcs.active?.video?.state} pictures=${Pcs.active?.video?.pictures?.get()} " +
-                        "side_image=${sideLink?.state} side_pictures=${sideLink?.pictures?.get()} " +
-                        "sound=$soundOn audio=${Pcs.active?.audio?.state} " +
+                    "input=$inputOn enabled=${QuestSettings.inputEnabled} input_pc=${Pcs.active?.number} " +
+                        "captured=$pointerCaptured pending=$capturePending activityFocus=${hasWindowFocus()} " +
+                        "controlFocus=${controls?.hasWindowFocus()} settingsFocus=${settings?.hasWindowFocus()} " +
+                        "pcs=${Pcs.list.size} panels=[$panels] " +
+                        "sound=${QuestSettings.soundOn} sound_pc=${QuestSettings.soundPc} " +
                         "cap_moves=$capturedMoves forwarded_moves=$forwardedMoves uncap_moves=$uncapturedMoves " +
                         "keys_window=$keysWindow keys_panel=$keysPanel dropped_log_lines=${RemoteLog.droppedLines.get()}",
                 )
@@ -458,21 +766,26 @@ class ImmersiveActivity : AppSystemActivity() {
     }
 
     private fun render() {
+        settings?.refresh()
         val panel = controls ?: return
         val text = StringBuilder()
         text.append("Conflux Quest v").append(QuestApp.version)
         text.append("   logs: ").append(RemoteLog.state).append(' ').append(RemoteLog.endpoint ?: "-").append('\n')
-        if (Pcs.list.isEmpty()) text.append("No PC joined. Type an address below and press Join.\n")
+        if (Pcs.list.isEmpty()) text.append("No PC joined. Open the settings and join one.\n")
         for (pc in Pcs.list) {
-            // The marked PC is the active one: it gets the input and is shown.
-            text.append(if (pc === Pcs.active) "> " else "  ")
+            // The marked PC is the one the mouse and the keyboard are for.
+            text.append(if (isInputTarget(pc)) "> " else "  ")
             text.append("PC ").append(pc.number).append("  ").append(pc.endpoint).append('\n')
             text.append("    input: ").append(pc.input.state)
             if (pc.input.roundTripMs >= 0) text.append("  ").append("%.1f".format(pc.input.roundTripMs)).append(" ms")
             pc.input.lastError?.let { text.append("  ").append(it) }
             text.append('\n')
-            text.append("    main:  ").append(describe(pc.video)).append('\n')
-            if (pc === sideLinkPc) sideLink?.let { text.append("    side:  ").append(describe(it)).append('\n') }
+            for (slot in slots) {
+                if (slot.pc !== pc) continue
+                text.append("    monitor ").append(slot.monitor + 1).append(": ")
+                slot.link?.let { text.append(describe(it)) }
+                text.append('\n')
+            }
             text.append("    sound: ").append(pc.audio.state)
             if (pc.audio.sampleRate > 0) text.append("  ").append(pc.audio.sampleRate).append(" Hz")
             pc.audio.lastError?.let { text.append("  ").append(it) }
@@ -481,61 +794,68 @@ class ImmersiveActivity : AppSystemActivity() {
         text.append("input to the PC: ")
         text.append(
             when {
-                !inputOn -> "OFF. Click the left mouse button to turn it on."
-                pointerCaptured -> "ON, mouse captured through the $captureRoute. Ctrl+Alt+F3 turns it off."
+                !QuestSettings.inputEnabled -> "switched off for every PC in the settings."
+                !inputOn && QuestSettings.clickTurnsInputOn -> "OFF. Click the left mouse button to turn it on."
+                !inputOn -> "OFF. Ctrl+Alt+F3 turns it on."
+                pointerCaptured -> "ON, mouse captured. Ctrl+Alt+F3 turns it off."
                 else -> "ON, mouse not captured. Ctrl+Alt+F3 turns it off."
             },
         )
         text.append('\n').append("last event: ").append(lastEvent)
         panel.status.text = text
-        // While input is on, either button turns it off, whichever way it came on.
-        panel.panelInputButton.text = if (inputOn) "Input off" else "Input: this panel"
-        panel.windowInputButton.text = if (inputOn) "Input off" else "Input: app window"
-        panel.soundButton.text = if (soundOn) "Sound: on" else "Sound: off"
+        panel.settingsButton.text = if (settingsEntity == null) "Settings" else "Close the settings"
     }
 
     private fun describe(link: VideoLink): String = buildString {
         append(link.state)
         if (link.width > 0) append("  ").append(link.width).append('x').append(link.height)
-        if (link.monitors.isNotEmpty()) {
-            append("  monitor ").append(link.shownMonitor + 1).append('/').append(link.monitors.size)
-        }
         append("  pictures ").append(link.pictures.get())
         link.lastError?.let { append("  ").append(it) }
     }
 
     // --- Input -------------------------------------------------------------
 
-    private fun toggleInput(route: String, by: String) {
-        if (inputOn) inputOff("user by=$by") else inputOn(route, by)
-    }
+    /** Whether [pc] is the PC the mouse and the keyboard are for, now or with the next click. */
+    override fun isInputTarget(pc: Pc) = QuestSettings.inputEnabled && Pcs.active === pc
 
     /**
-     * A press on one of the input buttons of the control panel. The press
-     * moves the focus to the panel first, which ends a capture through the
-     * window and with it the input. The click that follows must not turn the
-     * input on again.
+     * From [SettingsHost]. Switching a PC on makes it the one that gets the
+     * input, and switching it off leaves none. The press on the switch has
+     * moved the focus to the settings panel, so this does not start the
+     * input itself: the next click of the mouse does, and is not sent.
      */
-    private fun onInputButton(route: String) {
-        if (!inputOn && SystemClock.elapsedRealtime() - inputOffAt < BUTTON_AFTER_OFF_MS) {
-            RemoteLog.log("CAPTURE", "button ignored, its press has just turned the input off")
-            return
+    override fun setInputTarget(pc: Pc, on: Boolean) {
+        step("setting input pc=${pc.number} on=$on")
+        if (on) {
+            QuestSettings.inputEnabled = true
+            if (Pcs.active !== pc) Pcs.switchTo(pc, "settings") else onInputPcChanged()
+        } else if (isInputTarget(pc)) {
+            QuestSettings.inputEnabled = false
+            if (inputOn) inputOff("switched off in the settings")
         }
-        toggleInput(route, "button")
+        render()
+    }
+
+    override fun inputStatus(pc: Pc): String = when {
+        !isInputTarget(pc) -> "Off"
+        inputOn && pointerCaptured -> "On. Ctrl+Alt+F3 turns it off."
+        inputOn -> "On, the mouse is not captured yet."
+        QuestSettings.clickTurnsInputOn -> "Ready. A left click of the mouse starts it."
+        else -> "Ready. Ctrl+Alt+F3 starts it."
     }
 
     /**
      * Sends the mouse and the keys to the PC from now on, and asks for
-     * pointer capture through [route]. Until capture is granted, and when it
-     * never is, the movement the mouse reports without capture is sent.
+     * pointer capture through the window of the activity. Until capture is
+     * granted, and when it never is, the movement the mouse reports without
+     * capture is sent.
      */
-    private fun inputOn(route: String, by: String) {
+    private fun inputOn(by: String) {
         inputOn = true
-        captureRoute = route
         carryX = 0f
         carryY = 0f
         KeyForwarder.capturing = true
-        RemoteLog.log("CAPTURE", "input on route=$route by=\"$by\"")
+        RemoteLog.log("CAPTURE", "input on pc=${Pcs.active?.number} by=\"$by\"")
         requestCapture(by)
     }
 
@@ -543,22 +863,21 @@ class ImmersiveActivity : AppSystemActivity() {
         // The window of the activity is refused capture while a panel holds
         // the focus, which is the case right after a press on a panel. The
         // request is made when the focus is back.
-        if (captureRoute == ROUTE_WINDOW && !hasWindowFocus()) {
+        if (!hasWindowFocus()) {
             capturePending = true
-            RemoteLog.log("CAPTURE", "deferred route=window by=\"$by\" until the window of the activity has the focus")
+            RemoteLog.log("CAPTURE", "deferred by=\"$by\" until the window of the activity has the focus")
             return
         }
         capturePending = false
-        val target = captureTarget(captureRoute)
+        val target = captureTarget()
         guarded("capture request") {
-            val focused = target?.requestFocus()
+            val focused = target.requestFocus()
             RemoteLog.log(
                 "CAPTURE",
-                "request route=$captureRoute by=\"$by\" target=${target?.javaClass?.simpleName} viewFocus=$focused " +
-                    "attached=${target?.isAttachedToWindow} targetWindowFocus=${target?.hasWindowFocus()} " +
+                "request by=\"$by\" viewFocus=$focused attached=${target.isAttachedToWindow} " +
                     "activityWindowFocus=${hasWindowFocus()}",
             )
-            target?.requestPointerCapture()
+            target.requestPointerCapture()
         }
         handler.removeCallbacks(captureCheck)
         handler.postDelayed(captureCheck, CAPTURE_ANSWER_MS)
@@ -566,7 +885,6 @@ class ImmersiveActivity : AppSystemActivity() {
 
     private fun inputOff(reason: String) {
         inputOn = false
-        inputOffAt = SystemClock.elapsedRealtime()
         capturePending = false
         swallowRelease = false
         KeyForwarder.capturing = false
@@ -575,23 +893,21 @@ class ImmersiveActivity : AppSystemActivity() {
         handler.removeCallbacks(captureCheck)
         RemoteLog.log("CAPTURE", "input off reason=\"$reason\" captured=$pointerCaptured")
         lastEvent = "input off: $reason"
-        if (pointerCaptured) guarded("capture release") { captureTarget(captureRoute)?.releasePointerCapture() }
+        if (pointerCaptured) guarded("capture release") { captureTarget().releasePointerCapture() }
     }
 
     /** A refused capture has no callback, so its absence is logged after a while. */
     private val captureCheck = Runnable {
         if (inputOn && !pointerCaptured) {
-            RemoteLog.log(
-                "CAPTURE",
-                "not granted route=$captureRoute after_ms=$CAPTURE_ANSWER_MS, the mouse is forwarded uncaptured",
-            )
+            RemoteLog.log("CAPTURE", "not granted after_ms=$CAPTURE_ANSWER_MS, the mouse is forwarded uncaptured")
         }
     }
 
-    private fun captureTarget(route: String): View? {
-        if (route == ROUTE_PANEL) return controls?.captureView
-        // The window of the activity itself. Its top view is made focusable,
-        // because captured events go to the view that holds the focus.
+    /**
+     * The top view of the window of the activity. It is made focusable,
+     * because captured events go to the view that holds the focus.
+     */
+    private fun captureTarget(): View {
         val decor = window.decorView
         if (!windowTargetReady) {
             windowTargetReady = true
@@ -605,30 +921,26 @@ class ImmersiveActivity : AppSystemActivity() {
     /** Capture of the window of the activity changed. */
     override fun onPointerCaptureChanged(hasCapture: Boolean) {
         super.onPointerCaptureChanged(hasCapture)
-        onCaptureChanged(hasCapture, ROUTE_WINDOW)
-    }
-
-    private fun onCaptureChanged(hasCapture: Boolean, route: String) {
         pointerCaptured = hasCapture
         handler.removeCallbacks(captureCheck)
         // heldButtons shows whether the system released the buttons before capture ended.
         RemoteLog.log(
             "CAPTURE",
-            "state=${if (hasCapture) "on" else "off"} route=$route heldButtons=0x${hex(buttonState)} " +
+            "state=${if (hasCapture) "on" else "off"} heldButtons=0x${hex(buttonState)} " +
                 "input=$inputOn activityWindowFocus=${hasWindowFocus()}",
         )
-        lastEvent = "CAPTURE ${if (hasCapture) "on" else "off"} through the $route"
+        lastEvent = "CAPTURE ${if (hasCapture) "on" else "off"}"
         if (!hasCapture) {
             buttonState = 0
-            // Capture taken away by the system, for example by the Windows
-            // key, ends the input as a whole, as it does in the phone app.
+            // Capture taken away by the system, for example by a press on a
+            // panel, ends the input as a whole, as it does in the phone app.
             if (inputOn) inputOff("capture ended")
         }
+        render()
     }
 
     private fun onCapturedEvent(e: MotionEvent, route: String): Boolean {
         buttonState = e.buttonState
-        val input = Pcs.active?.input
         val action = e.actionMasked
         val isMove = action == MotionEvent.ACTION_MOVE || action == MotionEvent.ACTION_HOVER_MOVE
         if (isMove && e.isFromSource(InputDevice.SOURCE_MOUSE_RELATIVE)) {
@@ -640,14 +952,14 @@ class ImmersiveActivity : AppSystemActivity() {
                 dy += e.getHistoricalY(i)
             }
             capturedMoves++
-            input?.move(dx.roundToInt(), dy.roundToInt())
+            sendMove(dx, dy)
         } else if (action == MotionEvent.ACTION_SCROLL) {
             sendScroll(e)
         } else if (action == MotionEvent.ACTION_BUTTON_PRESS || action == MotionEvent.ACTION_BUTTON_RELEASE) {
             sendButton(e)
         }
         RemoteLog.log("CAP", "${describe(e)} route=$route")
-        if (!isMove) lastEvent = "CAP ${MotionEvent.actionToString(action)} through the $route"
+        if (!isMove) lastEvent = "CAP ${MotionEvent.actionToString(action)}"
         return true
     }
 
@@ -666,10 +978,11 @@ class ImmersiveActivity : AppSystemActivity() {
             return true
         }
         onUncapturedEvent(e, ROUTE_WINDOW)
-        if (e.actionMasked == MotionEvent.ACTION_BUTTON_PRESS && e.actionButton == MotionEvent.BUTTON_PRIMARY) {
+        val click = e.actionMasked == MotionEvent.ACTION_BUTTON_PRESS && e.actionButton == MotionEvent.BUTTON_PRIMARY
+        if (click && QuestSettings.inputEnabled && QuestSettings.clickTurnsInputOn && Pcs.active != null) {
             // The click itself is not for the PC, and neither is its release.
             swallowRelease = true
-            inputOn(ROUTE_WINDOW, "mouse click")
+            inputOn("mouse click")
             return true
         }
         return false
@@ -691,13 +1004,7 @@ class ImmersiveActivity : AppSystemActivity() {
                     dx += e.getHistoricalAxisValue(MotionEvent.AXIS_RELATIVE_X, i)
                     dy += e.getHistoricalAxisValue(MotionEvent.AXIS_RELATIVE_Y, i)
                 }
-                carryX += dx
-                carryY += dy
-                val wholeX = carryX.toInt()
-                val wholeY = carryY.toInt()
-                carryX -= wholeX
-                carryY -= wholeY
-                Pcs.active?.input?.move(wholeX, wholeY)
+                sendMove(dx, dy)
                 // Of the movement every twentieth event is logged.
                 if (forwardedMoves++ % 20 == 0L) RemoteLog.log("UNCAP", "${describe(e)} via=window forwarded=true")
             }
@@ -715,6 +1022,18 @@ class ImmersiveActivity : AppSystemActivity() {
             // ACTION_DOWN, ACTION_UP and the hover enter and exit repeat what the above say.
             else -> {}
         }
+    }
+
+    /** Sends a movement, scaled by the pointer speed of the settings. Whole pixels go, the rest waits. */
+    private fun sendMove(dx: Float, dy: Float) {
+        val speed = QuestSettings.pointerSpeed
+        carryX += dx * speed
+        carryY += dy * speed
+        val wholeX = carryX.toInt()
+        val wholeY = carryY.toInt()
+        carryX -= wholeX
+        carryY -= wholeY
+        Pcs.active?.input?.move(wholeX, wholeY)
     }
 
     private fun sendScroll(e: MotionEvent) {
@@ -763,20 +1082,28 @@ class ImmersiveActivity : AppSystemActivity() {
         onKey(event, ROUTE_WINDOW) || super.dispatchKeyEvent(event)
 
     /**
-     * A key event from the window of the activity or from the control panel.
+     * A key event from the window of the activity or from a panel.
      * [KeyForwarder] sends it to the PC while input is on, and logs it without
      * saying which character it types. Returns whether the key was taken.
      */
     private fun onKey(e: KeyEvent, via: String): Boolean {
         if (e.action == KeyEvent.ACTION_DOWN && e.repeatCount == 0) {
-            if (via == ROUTE_PANEL) keysPanel++ else keysWindow++
+            if (via == ROUTE_WINDOW) keysWindow++ else keysPanel++
         }
         // Ctrl+Alt+F3 belongs to this app and reaches no PC. It works without
-        // the mouse, which cannot press a button while it is captured.
+        // the mouse, which cannot press a switch while it is captured.
         if (e.keyCode == KeyEvent.KEYCODE_F3 && e.isCtrlPressed && e.isAltPressed) {
             if (e.action == KeyEvent.ACTION_DOWN && e.repeatCount == 0) {
                 RemoteLog.log("KEY", "act=DOWN code=KEYCODE_F3 command=toggle-input via=$via t=${e.eventTime}")
-                toggleInput(if (inputOn) captureRoute else via, "key")
+                if (inputOn) {
+                    inputOff("user by=key")
+                } else if (Pcs.active != null) {
+                    // The shortcut also switches the input back on after it
+                    // was switched off for every PC in the settings.
+                    QuestSettings.inputEnabled = true
+                    inputOn("key")
+                }
+                render()
             }
             return true
         }
@@ -845,45 +1172,54 @@ class ImmersiveActivity : AppSystemActivity() {
     private fun hex(value: Int): String = Integer.toHexString(value)
 
     private companion object {
-        const val ROUTE_PANEL = "panel"
+        /** Says in the logs that an event came through the window of the activity and not through a panel. */
         const val ROUTE_WINDOW = "window"
 
-        /** The key of the setting that says whether sound is played. */
-        const val KEY_SOUND = "sound_on"
+        const val PLACE_CONTROL = "control"
+        const val PLACE_SETTINGS = "settings"
 
-        // 16:9, about the size of a 73-inch screen.
-        const val MONITOR_WIDTH_M = 1.6f
-        const val MONITOR_HEIGHT_M = 0.9f
-        const val MONITOR_DISTANCE_M = 1.6f
         const val MONITOR_CENTRE_HEIGHT_M = 1.3f
-
-        // The side panel stands to the right, turned to the user, with its
-        // edge next to that of the main panel.
-        const val SIDE_ANGLE_DEGREES = 55f
 
         const val CONTROL_WIDTH_M = 0.8f
         const val CONTROL_HEIGHT_M = 0.5f
         const val CONTROL_WIDTH_DP = 800f
         const val CONTROL_HEIGHT_DP = 500f
 
+        const val SETTINGS_WIDTH_M = 1.0f
+        const val SETTINGS_HEIGHT_M = 0.65f
+        const val SETTINGS_WIDTH_DP = 1000f
+        const val SETTINGS_HEIGHT_DP = 650f
+
         const val REFRESH_MS = 500L
         const val CAPTURE_ANSWER_MS = 1_000L
-        const val BUTTON_AFTER_OFF_MS = 1_000L
+        const val DESTROY_DELAY_MS = 300L
+
+        /** A panel that moved by less than this, in metres or in parts of a turn, did not move. */
+        const val PLACE_TOLERANCE = 0.005f
+
+        // The user sits at the origin and looks along +z. Heights are from the floor.
+        // Each call makes a pose of its own, because a pose can be changed in place.
+        fun controlPose() = Pose(Vector3(0f, 0.6f, 1.3f))
+
+        /** To the left of the control panel, within reach of a controller, turned to the user. */
+        fun settingsPose() = poseAround(-48f, 1.25f, 0.85f)
+
+        fun floats(pose: Pose) = floatArrayOf(pose.t.x, pose.t.y, pose.t.z, pose.q.w, pose.q.x, pose.q.y, pose.q.z)
 
         /**
          * The place of a panel that stands [degrees] to the right of straight
-         * ahead, at the distance of the main panel, and faces the origin.
+         * ahead, [distance] metres away at [height], and faces the origin.
          *
          * A panel without rotation, straight ahead, faces the user, and its
          * +z axis points away from them. Turned by the angle around the
          * vertical axis, that axis points from the user to the new place.
          */
-        fun poseAround(degrees: Float): Pose {
+        fun poseAround(degrees: Float, distance: Float, height: Float): Pose {
             val angle = Math.toRadians(degrees.toDouble())
-            val x = (MONITOR_DISTANCE_M * sin(angle)).toFloat()
-            val z = (MONITOR_DISTANCE_M * cos(angle)).toFloat()
-            val half = atan2(x, z) / 2
-            return Pose(Vector3(x, MONITOR_CENTRE_HEIGHT_M, z), Quaternion(cos(half), 0f, sin(half), 0f))
+            val x = (distance * sin(angle)).toFloat()
+            val z = (distance * cos(angle)).toFloat()
+            val half = (angle / 2).toFloat()
+            return Pose(Vector3(x, height, z), Quaternion(cos(half), 0f, sin(half), 0f))
         }
     }
 }

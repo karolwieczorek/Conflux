@@ -2,50 +2,59 @@
 
 The client for the Quest 3, built with [Meta Spatial SDK](https://developers.meta.com/horizon/documentation/spatial-sdk/). It belongs to stages 6 to 8 of [ROADMAP.md](../../ROADMAP.md), and [docs/spatial-client-brief.md](../../docs/spatial-client-brief.md) is its starting point.
 
-**Versions 0.1.0 to 0.1.2 were run on a Quest 3**, on 2026-11-25. In v0.1.2 the two monitor panels, the mouse, the keyboard, the moving of panels and the sound of the PC work. What the tests showed is in the [brief](../../docs/spatial-client-brief.md#what-the-tests-of-the-client-showed).
+**Versions 0.1.0 to 0.1.2 were run on a Quest 3**, on 2026-11-25. In v0.1.2 two monitor panels, the mouse, the keyboard, the moving of panels and the sound of the PC work. What the tests showed is in the [brief](../../docs/spatial-client-brief.md#what-the-tests-of-the-client-showed).
+
+**Version 0.1.3 was built and has not been run.** It adds the settings panel and, with it, a panel for every monitor that is switched on. Where the text below describes these, it says what the code is meant to do. What a test of it should look at is in the [brief](../../docs/spatial-client-brief.md#the-test-of-v013).
 
 ## What it does
 
-The app is an immersive app with passthrough: the room stays visible, and three panels stand in it.
+The app is an immersive app with passthrough: the room stays visible, and panels stand in it.
 
-- **The main monitor panel** shows the chosen monitor of the active PC. It is a video panel of Spatial SDK (`VideoSurfacePanelRegistration`), and the H.264 decoder of `VideoLink` writes straight into its surface. It is 1.6 m wide and 1.6 m in front of the user.
-- **The side monitor panel** shows the next monitor of the same PC, through an image connection of its own. It stands to the right, turned to the user. With a PC that has one monitor it stays empty.
-- **The control panel**, below the main one, holds plain Android views: the state of the connections, a field to join a PC by its address, and five buttons.
+- **A monitor panel for every monitor that is switched on**, of every joined PC. It is a video panel of Spatial SDK (`VideoSurfacePanelRegistration`), and the H.264 decoder of a `VideoLink` writes straight into its surface. Every monitor has an image connection of its own. Six such panels are registered, so six monitors can be on at a time; how many streams the headset decodes at once is not known.
+- **The control panel** shows the state of the connections, of the monitor panels and of the input as text, and has the button that opens and closes the settings.
+- **The settings panel** is where everything is changed. It is described below.
 
-A monitor panel takes the proportions of its picture once the decoder reports them. Every panel can be grabbed and moved with a controller or a hand.
-
-**The sound of the active PC is played**, through the [audio protocol](../../docs/audio-protocol.md), and follows the active PC as the picture does. **Sound: on** on the control panel turns it off and on, and the choice is kept. The receiver has to be v0.1.2 or later; with an older one the control panel says so and the rest works as before. The volume is that of the headset.
+A monitor panel takes the proportions of its monitor. Every panel can be grabbed and moved with a controller or a hand, and the app keeps the place it was moved to.
 
 On its very first start the app joins the PC named by `quest.default.pc` in `android/local.properties`, so that a test needs no typing. After that it remembers the joined PCs like the phone app does.
 
+### The settings panel
+
+A column on the left chooses the page. The panel is worked with a controller or a pinch of the hand, so every control takes a plain click: switches, buttons, and numbers with a button on each side.
+
+- **Connections** lists the joined PCs, each with the state of its connection, the round trip of the last ping and the version of its receiver. **Leave** ends the connections to that PC. Below are the field that joins a PC by its address, and the addresses joined before, each with **Join** and **Forget**.
+- **A page for every joined PC**, named PC 1, PC 2 and so on:
+  - **Monitors**: a switch for each monitor the PC has. A monitor that is on gets a panel and a stream, and one that is off costs nothing. The first monitor of a newly joined PC is shown at once, and when the PC has listed its monitors, all of them are switched on. After that the choice is kept for that PC.
+  - **Mouse and keyboard**: makes this PC the one that gets the input. One PC has it at a time, so switching it on for one switches it off for the other. With every switch off no PC gets the input.
+  - **Sound of this PC**: plays its sound. One PC is heard at a time. With a receiver from before v0.1.2 the page says that the receiver sends no sound.
+- **Layout**: the width of a monitor panel, the distance of the starting layout, whether the places of the panels are kept across starts, whether the room is shown, and **Reset layout**, which puts every panel back in front of the user.
+- **Input**: whether a left click turns input on, the pointer speed, whether the sound follows the input to another PC, and the two shortcuts.
+- **Image**: the highest frame rate and bit rate asked of the PCs, and **Lower rate**, which asks for one picture per second from the monitors of a PC that does not have the input.
+- **About**: the versions, the PC that gets the logs, and how many log lines were lost.
+
+In the column, next to the name of a PC, `input` and `sound` say which PC has them.
+
 ### Input
 
-**A left click of the mouse turns input to the PC on.** From then on the mouse and the keys go to the active PC. The click itself is not sent. **Ctrl+Alt+F3 turns input off** and reaches no PC; it turns it on as well.
+The switch **Mouse and keyboard** chooses the PC. The input itself then starts with **a left click of the mouse**, which is not sent to the PC, and **Ctrl+Alt+F3** turns it off and on. **Ctrl+Alt+F1** moves the input to the next PC. Both shortcuts reach no PC.
 
-This follows from the tests. A mouse connected to the headset sends its events to the window of the activity, wherever the user looks, and never to a panel, so a click of the mouse is free to mean this. The events carry the relative movement also without pointer capture, and go on doing so when the cursor of the headset has reached an edge of its screen.
+The switch does not start the input by itself, and this follows from the tests. A mouse connected to the headset sends its events to the window of the activity, wherever the user looks, and never to a panel. That window is granted pointer capture only while it holds the focus, and a press on a panel, which is what works a switch, has just moved the focus to that panel. The click of the mouse brings the focus back.
 
-When input comes on, the app asks for pointer capture through the window of the activity, and the headset grants it. Should it not, the app sends the movement, the buttons and the wheel as the mouse reports them without capture. The window is refused capture while a panel holds the focus, which is the case right after a press on a panel with a controller or a hand; the request then waits until the focus is back.
+When input comes on, the app asks for pointer capture through the window of the activity, and the headset grants it. Should it not, the app sends the movement, the buttons and the wheel as the mouse reports them without capture.
 
-Input goes off by itself when the system takes the capture away, which a press on a panel with a controller or a hand does, and when the menu of the headset or its keyboard opens. A click of the mouse turns it on again. While input is on, the two input buttons of the control panel read **Input off**. Otherwise **Input: app window** does what the click does, and **Input: this panel** asks for capture through the control panel instead, which was not tried yet.
+Input goes off by itself when the system takes the capture away, which a press on a panel with a controller or a hand does, and when the menu of the headset or its keyboard opens. A click of the mouse turns it on again.
 
 The keys of a keyboard connected to the headset reach the window of the activity and go to the PC from there.
 
-**Next monitor** and Ctrl+Alt+F2 show the next monitor of the active PC on the main panel, which with two monitors swaps the two panels. **Next PC** and Ctrl+Alt+F1 make the next joined PC the active one. Only the active PC streams its image.
+The sound is played through the [audio protocol](../../docs/audio-protocol.md). Its volume is that of the headset.
 
 ## What is not there yet
 
-Asked for by the user on 2026-11-25, after the first test:
-
-- **Keeping the panels where they were put**, across starts of the app.
-- **Leaving a PC**, and with it the history of addresses and the choice of the PC for logs. The logs go to the first joined PC.
-- **Input for the headset instead of the PC**: with input off, the mouse and the keyboard should work the control panel. Today a mouse connected to the headset does not reach the panels of the app at all, so its buttons are pressed with a controller or a pinch of the hand.
-- **Sound**: there since v0.1.2, see above. Not there: the sound of more than one PC at a time, a volume of its own, and a codec for slow connections.
-
-Also open:
-
-- A panel for each monitor of every PC. There are two monitor panels, both for the active PC, and a PC with more than two monitors shows two of them.
-- Previews of passive PCs.
+- **The mouse and the keyboard for the panels of the app** while input is off. A mouse connected to the headset does not reach the panels at all, so the settings are worked with a controller or a pinch of the hand.
+- **The sound of more than one PC at a time**, a volume of its own, and a codec for slow connections.
+- **Changing the shortcuts.** The settings show them and cannot change them. Ctrl+Alt+F2, which swapped the two monitor panels up to v0.1.2, is still taken by the app and does nothing.
 - A handle to move a panel, modelled on the interface of the headset.
+- A panel that is resized by hand. One width applies to all monitor panels.
 
 ## Building
 
@@ -76,11 +85,11 @@ The headset is not connected by cable, so the logs sent to the receiver are the 
 | Tag | Meaning |
 |---|---|
 | `SESSION` | Carries `client=quest` and the version of Spatial SDK, which tells its sessions from those of the phone app |
-| `QUEST` | A step of the start-up and of the panels, in order: `registerFeatures`, `onCreate before the SDK`, `onCreate after the SDK`, `asset loader set up`, `registerPanels`, `onSceneReady`, the entities, `main panel surface received` and `side panel surface received`, `main: show` and `side: show`, `picture` with the size the decoder reported, `panel resized` |
-| `STATE` | Every five seconds: input, capture, focus of the two windows, the image of both monitor panels, the counters of movement with and without capture, and how many keys arrived through the window and through the panel |
-| `CAPTURE` | `input on` with what turned it on, `request` with the window asked through and the focus at that moment, `deferred` when the window has no focus yet, `state=on` or `state=off`, `not granted` when no answer came within a second, `input off` with the reason |
-| `CAP`, `UNCAP`, `KEY` | As in the phone app, with `route=` or `via=` saying whether the event came through the `panel` or the `window` of the activity. Of uncaptured movement every twentieth event is logged. `forwarded=true` on an `UNCAP` line marks an event that was sent to the PC without capture |
-| `FOCUS` | Focus of the window of the activity (`window=`) and of the control panel (`panel=`) |
+| `QUEST` | A step of the start-up and of the panels, in order: `registerFeatures`, `onCreate before the SDK`, `onCreate after the SDK`, `asset loader set up`, `settings` with every stored value, `registerPanels`, `onSceneReady`. For a monitor panel, named `panel1` to `panel6`: `opened` with the PC and the monitor, `settings asked`, `surface received`, `picture` with the size the decoder reported, `resized`, `stream asked again` when the frame rate or bit rate changed, `closed`. `pc=N lists` when a PC named its monitors. `setting` for every change made in the settings panel, `settings opened` and `closed`, `panel moved` with the new place, `layout reset` |
+| `STATE` | Every five seconds: input, whether it is switched on for a PC and for which, capture, focus of the window and of the two panels, every monitor panel in use with its PC, its monitor, the state of its stream and its count of pictures, the sound, the counters of movement with and without capture, and how many keys arrived through the window and through a panel |
+| `CAPTURE` | `input on` with the PC and what turned it on, `request` with the focus at that moment, `deferred` when the window has no focus yet, `state=on` or `state=off`, `not granted` when no answer came within a second, `input off` with the reason |
+| `CAP`, `UNCAP`, `KEY` | As in the phone app, with `route=` or `via=` saying whether the event came through the `window` of the activity or through the `control` or the `settings` panel. Of uncaptured movement every twentieth event is logged. `forwarded=true` on an `UNCAP` line marks an event that was sent to the PC without capture |
+| `FOCUS` | Focus of the window of the activity (`window=`), of the control panel (`control=`) and of the settings panel (`settings=`) |
 | `LIFECYCLE` | Activity state changes, and `session=` for the state of the VR session |
 | `AUDIO` | `started` with the sample rate and the size of the player's buffer, `ended` with the reason, `unsupported` for a receiver without sound. Every five seconds: the bit rate, `received_ms`, `dropped_ms` for sound thrown away because the player was full, `waiting_ms` for sound in the player, `starts` for how often sound began on an empty player, and `underruns` |
 | `ERROR` | A caught exception with the step it happened in |
@@ -91,4 +100,4 @@ As everywhere in the project, a key that types a character is logged without say
 
 ## The next test
 
-What is still open, and what the next test in the headset should look at, is in [docs/spatial-client-brief.md](../../docs/spatial-client-brief.md#what-is-still-open-after-these-tests).
+The steps of the test of v0.1.3, and what each of them answers in the logs, are in [docs/spatial-client-brief.md](../../docs/spatial-client-brief.md#the-test-of-v013). What was open before it is listed [above them](../../docs/spatial-client-brief.md#what-is-still-open-after-these-tests).

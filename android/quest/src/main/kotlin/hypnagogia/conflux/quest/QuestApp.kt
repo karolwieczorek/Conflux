@@ -30,6 +30,7 @@ class QuestApp : Application() {
 
         // Joins the PCs that were joined when the app was last used.
         val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
+        QuestSettings.init(prefs)
         Pcs.init(prefs)
 
         // On the very first start there is none, and the PC named at build

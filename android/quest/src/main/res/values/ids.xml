@@ -1,7 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Spatial SDK tells panels apart by a resource id. -->
+<!-- Spatial SDK tells panels apart by a resource id. A monitor panel shows one monitor of one PC. -->
 <resources>
-    <item type="id" name="monitor_panel" />
+    <item type="id" name="monitor_panel_1" />
     <item type="id" name="monitor_panel_2" />
+    <item type="id" name="monitor_panel_3" />
+    <item type="id" name="monitor_panel_4" />
+    <item type="id" name="monitor_panel_5" />
+    <item type="id" name="monitor_panel_6" />
     <item type="id" name="control_panel" />
+    <item type="id" name="settings_panel" />
 </resources>
