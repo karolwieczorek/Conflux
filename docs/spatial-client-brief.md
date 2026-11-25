@@ -2,7 +2,7 @@
 
 This is the starting point for whoever builds the client for the headset. It sums up what exists, what the tests showed, why Spatial SDK was chosen and what is still unknown. It was written on 2026-11-22, when nothing of the client existed yet.
 
-Later the same day the first version of the client was written: [android/quest](../android/quest/README.md), v0.1.0. It was run on the headset once, on 2026-11-25. What writing it and running it settled is marked below, [what the first test showed](#what-the-first-test-of-v010-showed) has the details, and [the test of v0.1.1](#the-test-of-v011) says what to do in the headset next.
+Later the same day the first version of the client was written: [android/quest](../android/quest/README.md), v0.1.0. It was run on the headset three times on 2026-11-25, as v0.1.0, v0.1.1 and v0.1.2. What writing it and running it settled is marked below, [what the tests showed](#what-the-tests-of-the-client-showed) has the details, and [what is still open](#what-is-still-open-after-these-tests) lists what the next test should look at.
 
 Read [README.md](../README.md) and [ROADMAP.md](../ROADMAP.md) first. The client belongs to stages 6 to 8 of the roadmap.
 
@@ -109,10 +109,10 @@ Read from the libraries of version 0.15.0 themselves on 2026-11-22, and compiled
 
 1. **Does a Spatial SDK project build next to this one.** Settled: yes, as a module of the same Gradle project, with Android Gradle Plugin 9.5.2, Gradle 9.6.0, `compileSdk` 37.2 and Kotlin built into the plugin. The samples use Android Gradle Plugin 8.11.1 and Kotlin 2.1.0, and the libraries built with them compile here without change. The Gradle plugin of the SDK, `com.meta.spatial.plugin`, does not work with Android Gradle Plugin 9.5.2: with it applied the build script no longer compiles. The client is built without it. The plugin holds the export of scenes from Meta Spatial Editor, custom shaders, code for custom components, hot reload and telemetry, and the client uses none of these, but every sample applies it. The first test showed that the app starts and runs without it. The details and the way out are in the [README of the client](../android/quest/README.md#building).
 2. **Does the surface of a video panel take the output of `MediaCodec`.** Settled: yes. `VideoLink` works as it is, with the decoder `c2.qti.avc.decoder` at 1920×1080.
-3. **Does an immersive app get the mouse.** Partly settled: the events of the mouse reach the window of the activity, with relative movement, without capture. Whether that window is granted pointer capture while it holds the focus is open; the one request so far was made while a panel held the focus, and was refused.
-4. **Do keys arrive in an immersive app**, and does the Windows key behave as in a panel. Open: no key of the keyboard was pressed in the first test.
+3. **Does an immersive app get the mouse.** Settled: yes. The events of the mouse reach the window of the activity, and that window is granted pointer capture while it holds the focus. Relative movement, the buttons and the wheel reach the PC as from a flat panel.
+4. **Do keys arrive in an immersive app**, and does the Windows key behave as in a panel. Settled for the keys: they reach the window of the activity. The Windows key was not pressed in the tests.
 5. **Can the accessibility service be turned on in the headset**, and does it keep the Windows key from the system. Otherwise another key has to stand in for it.
-6. **Two monitors of one PC at once.** The image protocol sends one monitor per connection. The receiver does not refuse a second image connection, and each one starts its own ffmpeg, and the window of the receiver shows one stream only. Seen by chance in the first test: the phone app was still running on the headset as a flat panel and showed the second monitor while the client showed the first, so one receiver sent two monitors at once and the headset decoded both. Two video panels in one app are for the test of v0.1.1.
+6. **Two monitors of one PC at once.** The image protocol sends one monitor per connection. The receiver does not refuse a second image connection, and each one starts its own ffmpeg, and the window of the receiver shows one stream only. Seen by chance in the first test: the phone app was still running on the headset as a flat panel and showed the second monitor while the client showed the first, so one receiver sent two monitors at once and the headset decoded both. Two video panels in one app, each with a decoder of its own, worked in v0.1.1 at up to 52 pictures per second with no picture dropped.
 7. **Passthrough**, so that the user sees the keyboard. Not looked into.
 8. **Keeping a screen in its place** across sessions, and moving it by a handle. Not looked into.
 
@@ -134,7 +134,9 @@ Under the versioning rules the client counts its own `Z` and shares `X.Y` with t
 
 Slices 1 and 2 are confirmed by the first test of v0.1.0, and slice 3 was rewritten in v0.1.1 from what that test showed. The library module exists as `android/shared`. `Pcs` and `KeyForwarder` moved into it together, as they were, so the seam between them is still to be cut: a `Pc` holds one `VideoLink`, and the client keeps the image connection of its side panel outside of `Pcs`.
 
-## What the first test of v0.1.0 showed
+## What the tests of the client showed
+
+### Version 0.1.0
 
 Run on 2026-11-25 on a Quest 3, with a UGREEN mouse and an ENDORFY keyboard connected to it. The log is `conflux-20261125-001008.log` of the receiver, from the line `SESSION start client=quest`. The session lasted two minutes.
 
@@ -147,24 +149,37 @@ Run on 2026-11-25 on a Quest 3, with a UGREEN mouse and an ENDORFY keyboard conn
 - **Opening the keyboard or the menu of the headset** changes the state of the session from `FOCUSED` to `VISIBLE` and takes the focus from both windows.
 - The user did not find out how to turn input on, and asked for a second window. Version 0.1.1 answers both: a click of the mouse turns input on, and a second monitor panel shows the next monitor.
 
-Not said yet by the user: whether the picture was sharp, whether the room was visible, and whether the panels could be grabbed.
+### Version 0.1.1
 
-## The test of v0.1.1
+Run on 2026-11-25, a quarter of an hour after the first, in the same log from the line `SESSION start client=quest app=0.1.1`. The user worked in it for a quarter of an hour and said afterwards: two screens, input works on them, and they can be moved.
 
-The receiver has to run on the PC. The APK is `conflux-quest-debug.apk`. A mouse and a keyboard are connected to the headset. The phone app should not be running on the headset at the same time, so that its lines do not mix with those of the client.
+- **Two video panels work in one app.** Each got its surface and a decoder of its own. The main panel reached 47 pictures per second and the side panel 52, and no picture was dropped. The side panel, turned by a quaternion worked out by hand, faces the user.
+- **A video panel changes its shape.** Setting `PanelDimensions` made the panel of the 1680×1050 monitor 1.6 m by 1.0 m, and the stream went on without a new surface.
+- **The window of the activity is granted pointer capture**, at once, when a click of the mouse asks for it while the window holds the focus. From then on the mouse arrives as `SOURCE_MOUSE_RELATIVE`: 14761 movements, 41 presses of a button and 143 steps of the wheel reached the PC. The fallback for a mouse without capture was never needed.
+- **Keys arrive through the window of the activity.** 449 keys were pressed and sent on. None arrived through a panel.
+- **The shortcuts work.** Ctrl+Alt+F3 turned input off, and Ctrl+Alt+F2 swapped the monitors of the two panels, which took 1.3 s because both streams start again.
+- **A press on a panel with a controller ends the capture.** This happened three times and turned input off each time, as intended. The next click of the mouse turned it on again; twice the request had to wait for the focus first and was granted then.
+- **Panels can be grabbed and moved**, the user said. No log shows it.
 
-| Step in the headset | What the log answers |
-|---|---|
-| Start Conflux Quest and look right | Two video panels in one app: `side panel surface received`, `VIDEO started pc=1 side`, and whether the side panel faces the user and takes the proportions of the second monitor (`side: panel resized`) |
-| Click the left mouse button, then move the mouse, click, drag and scroll | Unknown 3: `CAPTURE input on by="mouse click"`, then `request` and `state=on` or `not granted`. Then `CAP` lines, or `UNCAP` lines with `forwarded=true` |
-| Type a few words and use a shortcut such as Alt+Tab | Unknown 4: `KEY` lines with `forwarded=true` and `via=window` or `via=panel`, and `keys_window` and `keys_panel` in `STATE` |
-| Press Ctrl+Alt+F3, move the mouse, press Ctrl+Alt+F3 again | Whether the shortcut turns input off and on |
-| Press Ctrl+Alt+F2 | Whether the two panels swap their monitors |
-| With input on, press the Windows key once | Whether the headset opens its menu, and that input goes off with it |
-| With input on, press **Input off** on the control panel with a controller or a pinch | That input goes off and stays off |
-| Grab a panel and move it | Whether `Grabbable` is enough to place a screen |
+Not pressed: the Windows key. Not said by the user: how sharp the picture is, and whether the speed of the cursor feels right.
 
-What to look at and say afterwards, because no log shows it: whether the cursor on the PC follows the mouse at a speed that feels right, whether the cursor of the headset is in the way, whether both pictures are sharp, and whether the side panel faces the user.
+After this test the user asked for sound, which v0.1.2 adds.
+
+### Version 0.1.2
+
+Run on 2026-11-25 against receiver v0.1.2, in the log `conflux-20261125-010120.log` from the line `SESSION start client=quest app=0.1.2`. The user said that it works.
+
+- **The sound of the PC plays in the headset.** The sound connection started half a second after the app, at 48000 Hz. While the PC played, 1536 kbit/s arrived, nothing was dropped, and the player held 46 ms of sound without running empty. The numbers are in [audio-protocol.md](audio-protocol.md#measured).
+- The two monitor panels and the input worked next to it as before.
+
+Not said by the user: how far the sound lags behind the picture.
+
+## What is still open after these tests
+
+- The Windows key in the immersive app: whether the headset opens its menu on it. Input then goes off, which the code does when the session leaves the state `FOCUSED`.
+- The delay of the sound against the picture, and of the picture itself, as numbers.
+- A PC reached through Tailscale: the Shadow PC still runs receiver v0.1.1, which sends no sound, and uncompressed sound needs 1.5 Mbit/s there.
+- What the user asked for and is not built: keeping the panels where they were put, leaving a PC, and the mouse and the keyboard for the control panel while input is off.
 
 ## How testing works here
 

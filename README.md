@@ -44,6 +44,7 @@ The Android app is in the [android](android/README.md) folder and the Windows si
 - Mouse and keyboard input from the phone controls the PC, including system shortcuts. The format is described in [docs/input-protocol.md](docs/input-protocol.md), and the results of the first experiment are in [docs/stage-1-results.md](docs/stage-1-results.md).
 - The app shows the image of one monitor of the PC, chosen in the app. The format and the measurements behind it are in [docs/image-protocol.md](docs/image-protocol.md).
 - The app connects to several PCs at once, one of them in the cloud, and switches between them without closing a connection. The rest of that stage is under way.
-- A first client for the Quest 3, built with Meta Spatial SDK, is in [android/quest](android/quest/README.md). It builds, and it has not been run on a headset yet.
+- A first client for the Quest 3, built with Meta Spatial SDK, is in [android/quest](android/quest/README.md). In the headset it shows two monitors of a PC as panels that can be moved, and sends the PC the input of a mouse and a keyboard connected to the headset.
+- The receiver sends the sound of the PC, in the format of [docs/audio-protocol.md](docs/audio-protocol.md), and the Quest client plays it. The user heard it in the headset on 2026-11-25.
 
 The order of work and the completion criteria for each stage are described in [ROADMAP.md](ROADMAP.md).

@@ -161,13 +161,16 @@ The existing ALVR + SteamVR + Desktop+ setup is the reference point for tests. A
 
 **Goal:** get a stable environment for daily work before adding more computers.
 
-- [ ] Display one and two PC monitors in the VR space.
+- [x] Display one and two PC monitors in the VR space.
+- [x] Play the sound of the PC in the headset.
 - [ ] Keep the monitors in place regardless of head movement.
 - [ ] Allow screens to be moved by a handle below the window, modelling the interaction on the Quest interface.
 - [ ] Give access to the work screens without having to keep restoring an interface that disappears.
 - [ ] Check stability and comfort during longer work.
 
 **Done when:** it is possible to work comfortably on the monitors of one PC, operate them with the mouse and keyboard and change their position.
+
+The two ticked items were confirmed on a Quest 3 on 2026-11-25, with the [Quest client](android/quest/README.md) v0.1.2 and receiver v0.1.2. Two monitors of one PC stood in space as two panels, each fed by a decoder of its own, and the sound of the PC played next to them. A mouse and a keyboard connected to the headset operated the PC, and the user could grab the panels and move them. The details are in [docs/spatial-client-brief.md](docs/spatial-client-brief.md#what-the-tests-of-the-client-showed), and the sound is described in [docs/audio-protocol.md](docs/audio-protocol.md).
 
 ## 8. Multiple PCs and quick switching in VR
 
