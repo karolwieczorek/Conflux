@@ -45,10 +45,13 @@ To begin with, logs are lines of text sent over TCP, and the PC address is typed
 - [ ] Allow reconnecting without leaving buttons pressed.
 - [ ] Describe how to run it and the limitations observed in tests on Windows 11.
 - [x] Let input from the phone work with the On-Screen Keyboard and Task Manager, which blocked it.
+- [ ] Show the UAC prompt in the image and let it be answered from the phone or the headset. Today it is not in the image and takes no input, so a question for administrator rights stops the work until it is answered at the PC.
 
 **Done when:** the PC monitor shows that the mouse connected to the phone can point, click, drag and scroll. If the connection drops during a drag, the button is released. After capture is turned off, the mouse operates the phone again.
 
 Observed on Windows 11: the On-Screen Keyboard and Task Manager block the input sent from the phone, the mouse as well as the keyboard. Both run with higher privileges than the receiver, and Windows does not let a program inject input into the windows of a more privileged one. Starting the receiver as administrator removes the block: with it the input reached both, tried from the Quest 3 with receiver v0.1.2. The price is described in the [README of the receiver](receiver/README.md#mouse-and-keyboard-input).
+
+That is half of what the block was. The other half is the UAC prompt itself. Windows shows it on a desktop of its own, the secure desktop, which a program of the user does not see and cannot send input to, whatever its rights. A receiver started as administrator changes nothing there. Reaching it takes a part of the receiver that runs as a service of the system, or the prompt has to be moved off the secure desktop in the settings of Windows, which lowers the protection the prompt gives. Neither was tried.
 
 This stage does not cover image streaming, a physical keyboard, the Quest or ALVR integration.
 
