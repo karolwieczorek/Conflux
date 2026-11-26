@@ -2,6 +2,7 @@ package hypnagogia.conflux.quest
 
 import android.app.Application
 import android.os.Build
+import hypnagogia.conflux.shared.KeyForwarder
 import hypnagogia.conflux.shared.Pcs
 import hypnagogia.conflux.shared.RemoteLog
 
@@ -31,6 +32,7 @@ class QuestApp : Application() {
         // Joins the PCs that were joined when the app was last used.
         val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
         QuestSettings.init(prefs)
+        KeyForwarder.windowsKeyStandIn = QuestSettings.windowsKeyStandIn
         Pcs.init(prefs)
 
         // On the very first start there is none, and the PC named at build

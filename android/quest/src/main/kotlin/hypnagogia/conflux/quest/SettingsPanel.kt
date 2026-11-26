@@ -11,6 +11,7 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import hypnagogia.conflux.shared.InputLink
+import hypnagogia.conflux.shared.KeyForwarder
 import hypnagogia.conflux.shared.Pc
 import hypnagogia.conflux.shared.Pcs
 import hypnagogia.conflux.shared.RemoteLog
@@ -39,6 +40,15 @@ interface SettingsHost {
     fun soundStatus(pc: Pc): String
 
     fun leave(pc: Pc)
+
+    /** Opens the settings of the system in which the key service is turned on. */
+    fun openKeyServiceSettings()
+
+    /** Opens the first page of Android's own settings app. */
+    fun openAndroidSettings()
+
+    /** Opens the page of the system about this app. */
+    fun openAppInfo()
 
     /** A value of [QuestSettings] changed and is to be applied. [what] names it for the log. */
     fun settingChanged(what: String)
@@ -314,6 +324,49 @@ class SettingsPanel(context: Context, private val host: SettingsHost) : PanelRoo
             toggle({ QuestSettings.soundFollowsInput }) {
                 QuestSettings.soundFollowsInput = it
                 host.settingChanged("sound_follows_input=$it")
+            },
+        )
+
+        heading("Keyboard")
+        row(
+            "Windows key goes to the PC only",
+            {
+                if (KeyCaptureService.running) {
+                    "On. While input is on, the headset does not see the key."
+                } else {
+                    "Off. The headset opens its menu on the key and takes the input away. " +
+                        "Turn on Conflux key capture in the accessibility settings."
+                }
+            },
+            action("Accessibility") { host.openKeyServiceSettings() },
+        )
+        row(
+            "Android's own settings",
+            {
+                "If the button above shows the settings of the headset instead. " +
+                    "App info is where Android keeps \"Allow restricted settings\"."
+            },
+            action("Settings") { host.openAndroidSettings() },
+            action("App info") { host.openAppInfo() },
+        )
+        row(
+            "Another key as the Windows key",
+            {
+                "For when the switch above cannot be turned on. The key chosen here goes to the PC " +
+                    "as its Windows key, and the Windows key itself is then not sent."
+            },
+            choice(
+                listOf(
+                    "Off" to 0,
+                    "Right Ctrl" to QuestSettings.KEY_RIGHT_CTRL,
+                    "Menu" to QuestSettings.KEY_MENU,
+                    "Caps Lock" to QuestSettings.KEY_CAPS_LOCK,
+                ),
+                { QuestSettings.windowsKeyStandIn },
+            ) {
+                QuestSettings.windowsKeyStandIn = it
+                KeyForwarder.windowsKeyStandIn = it
+                host.settingChanged("windows_key_stand_in=$it")
             },
         )
 

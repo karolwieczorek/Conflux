@@ -98,6 +98,18 @@ object QuestSettings {
     /** The movement of the mouse is multiplied by this before it goes to the PC. */
     var pointerSpeed by FloatSetting("pointer_speed", 1.0f, SPEED_MIN, SPEED_MAX)
 
+    /**
+     * Scan code of the key that goes to the PC as its Windows key, zero for
+     * none, which is the default. It is the way out when the key service,
+     * which keeps the Windows key itself from the headset, cannot be turned on.
+     */
+    var windowsKeyStandIn by IntSetting("windows_key_stand_in", 0)
+
+    /** Linux key codes of the keys offered as a stand-in. */
+    const val KEY_RIGHT_CTRL = 97
+    const val KEY_MENU = 127
+    const val KEY_CAPS_LOCK = 58
+
     // --- Sound -------------------------------------------------------------
 
     // The key is that of v0.1.2, which had one switch for the sound.

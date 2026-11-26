@@ -1,8 +1,13 @@
 package hypnagogia.conflux.quest
 
+import android.content.ComponentName
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.provider.Settings
 import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.MotionEvent
@@ -125,6 +130,14 @@ class ImmersiveActivity : AppSystemActivity(), SettingsHost {
 
     /** True while the mouse and the keyboard go to the PC. */
     private var inputOn = false
+
+    /** True between onResume and onPause, which is when keys from the key service are for this app. */
+    private var resumed = false
+
+    private var settingsAppLogged = false
+
+    /** The last key event the key service handed over, so that the same event is not handled again when it arrives through the window. */
+    private var serviceEvent: KeyEvent? = null
     private var pointerCaptured = false
 
     /** Capture is wanted and waits for the window of the activity to have the focus. */
@@ -173,6 +186,11 @@ class ImmersiveActivity : AppSystemActivity(), SettingsHost {
         Pcs.onSwitched = { onInputPcChanged() }
         // The shortcut showed the next monitor while there was one main panel.
         KeyForwarder.onScreenSwitch = { step("Ctrl+Alt+F2 does nothing: every monitor has a switch in the settings") }
+        // With the service turned on, keys come here before the system acts
+        // on them. It sees the keys of every app, so only those pressed while
+        // this one is in front are looked at.
+        KeyCaptureService.onKey = { event -> resumed && onKey(event, ROUTE_SERVICE) }
+        step("key service running=${KeyCaptureService.running}")
         chooseSoundPc()
         applySound("start")
         step(
@@ -304,11 +322,13 @@ class ImmersiveActivity : AppSystemActivity(), SettingsHost {
 
     override fun onResume() {
         super.onResume()
-        RemoteLog.log("LIFECYCLE", "resume")
+        resumed = true
+        RemoteLog.log("LIFECYCLE", "resume keyservice=${KeyCaptureService.running}")
     }
 
     override fun onPause() {
         super.onPause()
+        resumed = false
         RemoteLog.log("LIFECYCLE", "pause")
     }
 
@@ -322,6 +342,7 @@ class ImmersiveActivity : AppSystemActivity(), SettingsHost {
         Pcs.onChanged = null
         Pcs.onSwitched = null
         KeyForwarder.onScreenSwitch = null
+        KeyCaptureService.onKey = null
         KeyForwarder.capturing = false
         Pcs.releaseAll()
         for (slot in slots) {
@@ -689,6 +710,111 @@ class ImmersiveActivity : AppSystemActivity(), SettingsHost {
 
     // --- From the settings panel: values that apply to all ------------------
 
+    /**
+     * Opens the accessibility settings of Android, where the user turns the
+     * key service on. Whether the headset shows them is not known, so both
+     * outcomes are logged.
+     */
+    override fun openKeyServiceSettings() {
+        step("opening the accessibility settings keyservice=${KeyCaptureService.running}")
+        logSettingsApp()
+        // The headset answers the usual request for these settings with its
+        // own settings, as the first test showed. So the pages of Android's
+        // settings app are named outright, the one for accessibility first.
+        val handlers = handlersOf(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+            .filter { it.packageName == ANDROID_SETTINGS }
+        openFirst(
+            "accessibility settings",
+            handlers + listOf(
+                ComponentName(ANDROID_SETTINGS, "$ANDROID_SETTINGS.Settings\$AccessibilitySettingsActivity"),
+                ComponentName(ANDROID_SETTINGS, "$ANDROID_SETTINGS.Settings"),
+            ),
+            data = null,
+        )
+    }
+
+    /** Opens the first page of Android's own settings app, from which the user can go on by hand. */
+    override fun openAndroidSettings() {
+        step("opening the settings of Android")
+        openFirst(
+            "settings of Android",
+            listOf(
+                ComponentName(ANDROID_SETTINGS, "$ANDROID_SETTINGS.Settings"),
+                ComponentName(ANDROID_SETTINGS, "$ANDROID_SETTINGS.homepage.SettingsHomepageActivity"),
+            ),
+            data = null,
+        )
+    }
+
+    /** Opens the page of Android about this app, where a phone keeps "Allow restricted settings". */
+    override fun openAppInfo() {
+        step("opening the app info")
+        val request = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))
+        openFirst(
+            "app info",
+            handlersOf(request).filter { it.packageName == ANDROID_SETTINGS } + listOf(
+                ComponentName(ANDROID_SETTINGS, "$ANDROID_SETTINGS.applications.InstalledAppDetails"),
+            ),
+            data = request.data,
+        )
+    }
+
+    /** The activities that answer [request], whoever they belong to. Logged, because the test cannot look. */
+    private fun handlersOf(request: Intent): List<ComponentName> {
+        val found = ArrayList<ComponentName>()
+        guarded("query ${request.action}") {
+            for (info in packageManager.queryIntentActivities(request, PackageManager.MATCH_ALL)) {
+                val activity = info.activityInfo ?: continue
+                found += ComponentName(activity.packageName, activity.name)
+                step("handler of ${request.action}: ${activity.packageName}/${activity.name} exported=${activity.exported}")
+            }
+            if (found.isEmpty()) step("handler of ${request.action}: none visible")
+        }
+        return found
+    }
+
+    /**
+     * Starts the first of [candidates] that the system accepts, and logs what
+     * happened to each. An accepted start is no proof that the page is shown,
+     * so the user has the last word.
+     */
+    private fun openFirst(what: String, candidates: List<ComponentName>, data: Uri?) {
+        for (component in candidates.distinct()) {
+            try {
+                val intent = Intent(Intent.ACTION_MAIN).setComponent(component).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                if (data != null) intent.setData(data)
+                startActivity(intent)
+                step("$what: started ${component.flattenToShortString()}")
+                return
+            } catch (e: Exception) {
+                step("$what: ${component.flattenToShortString()} refused: ${e.javaClass.simpleName}: ${e.message}")
+            }
+        }
+        step("$what: nothing could be started")
+    }
+
+    /**
+     * Logs which pages Android's settings app has for accessibility and for
+     * its start, once per run of the app. Their names differ between versions
+     * of Android, and the log is the only way to learn them from a headset.
+     */
+    private fun logSettingsApp() {
+        if (settingsAppLogged) return
+        settingsAppLogged = true
+        guarded("list $ANDROID_SETTINGS") {
+            val flags = PackageManager.GET_ACTIVITIES or PackageManager.MATCH_DISABLED_COMPONENTS
+            val activities = packageManager.getPackageInfo(ANDROID_SETTINGS, flags).activities.orEmpty()
+            step("$ANDROID_SETTINGS has ${activities.size} activities")
+            val wanted = activities.filter {
+                it.name.contains("ccessib") || it.name.endsWith(".Settings") || it.name.contains("Homepage") ||
+                    it.name.contains("InstalledAppDetails")
+            }
+            for (activity in wanted.take(30)) {
+                step("$ANDROID_SETTINGS activity ${activity.name} exported=${activity.exported} enabled=${activity.enabled}")
+            }
+        }
+    }
+
     override fun settingChanged(what: String) {
         step("setting $what")
         guarded("setting $what") {
@@ -784,6 +910,7 @@ class ImmersiveActivity : AppSystemActivity(), SettingsHost {
                 RemoteLog.log(
                     "STATE",
                     "input=$inputOn enabled=${QuestSettings.inputEnabled} input_pc=${Pcs.active?.number} " +
+                        "keyservice=${KeyCaptureService.running} " +
                         "captured=$pointerCaptured pending=$capturePending activityFocus=${hasWindowFocus()} " +
                         "controlFocus=${controls?.hasWindowFocus()} settingsFocus=${settings?.hasWindowFocus()} " +
                         "pcs=${Pcs.list.size} panels=[$panels] " +
@@ -1118,6 +1245,18 @@ class ImmersiveActivity : AppSystemActivity(), SettingsHost {
      * saying which character it types. Returns whether the key was taken.
      */
     private fun onKey(e: KeyEvent, via: String): Boolean {
+        if (via == ROUTE_SERVICE) {
+            serviceEvent = KeyEvent(e)
+        } else {
+            // A key the service saw and left to the system comes again
+            // through the window. It was dealt with the first time.
+            val seen = serviceEvent
+            if (seen != null && seen.eventTime == e.eventTime && seen.keyCode == e.keyCode &&
+                seen.action == e.action && seen.repeatCount == e.repeatCount
+            ) {
+                return false
+            }
+        }
         if (e.action == KeyEvent.ACTION_DOWN && e.repeatCount == 0) {
             if (via == ROUTE_WINDOW) keysWindow++ else keysPanel++
         }
@@ -1205,6 +1344,12 @@ class ImmersiveActivity : AppSystemActivity(), SettingsHost {
     private companion object {
         /** Says in the logs that an event came through the window of the activity and not through a panel. */
         const val ROUTE_WINDOW = "window"
+
+        /** Says in the logs that a key came from the key service, before the system saw it. */
+        const val ROUTE_SERVICE = "service"
+
+        /** The settings app of Android itself, which the headset has but does not show in its menus. */
+        const val ANDROID_SETTINGS = "com.android.settings"
 
         const val PLACE_CONTROL = "control"
         const val PLACE_SETTINGS = "settings"

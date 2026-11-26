@@ -140,6 +140,26 @@ class KeyTrackerTest {
     }
 
     @Test
+    fun withoutAStandInEveryKeyGoesUnderItsOwnCode() {
+        assertEquals(a, KeyTracker.sentAs(a, standIn = 0))
+        assertEquals(97, KeyTracker.sentAs(97, standIn = 0))
+        assertEquals(125, KeyTracker.sentAs(125, standIn = 0))
+        assertEquals(126, KeyTracker.sentAs(126, standIn = 0))
+    }
+
+    @Test
+    fun theStandInGoesAsTheWindowsKeyAndTheWindowsKeysDoNotGo() {
+        val rightCtrl = 97
+        assertEquals(125, KeyTracker.sentAs(rightCtrl, standIn = rightCtrl))
+        // The headset keeps these for its menu, so the PC must not see them.
+        assertEquals(null, KeyTracker.sentAs(125, standIn = rightCtrl))
+        assertEquals(null, KeyTracker.sentAs(126, standIn = rightCtrl))
+        // Every other key is as before, the left Ctrl key included.
+        assertEquals(ctrl, KeyTracker.sentAs(ctrl, standIn = rightCtrl))
+        assertEquals(a, KeyTracker.sentAs(a, standIn = rightCtrl))
+    }
+
+    @Test
     fun parsesSeveralAddresses() {
         val one = RemoteLog.Endpoint("192.168.1.10", 47800)
         val two = RemoteLog.Endpoint("pc2", 47811)

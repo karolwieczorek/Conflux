@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Conflux Quest</string>
+    <string name="key_capture_label">Conflux key capture</string>
+    <string name="key_capture_description">While input to a PC is on in Conflux Quest, sends the keys of a connected keyboard to the PC instead of the headset, including the Windows key. It does not read the screen and does not record what is typed.</string>
 </resources>

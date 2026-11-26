@@ -4,6 +4,8 @@ The client for the Quest 3, built with [Meta Spatial SDK](https://developers.met
 
 **Versions 0.1.0 to 0.1.2 were run on a Quest 3**, on 2026-11-25. In v0.1.2 two monitor panels, the mouse, the keyboard, the moving of panels and the sound of the PC work. What the tests showed is in the [brief](../../docs/spatial-client-brief.md#what-the-tests-of-the-client-showed).
 
+**Version 0.1.5 was run on a Quest 3**, on 2026-11-26. It adds the key service that keeps the Windows key from the headset, which works, and a key that can stand in for it, which was not tried.
+
 **Version 0.1.4 was built and has not been run**, and neither was v0.1.3 before it. They add the settings panel and, with it, a panel for every monitor that is switched on. Where the text below describes these, it says what the code is meant to do. What a test of it should look at is in the [brief](../../docs/spatial-client-brief.md#the-test-of-v014).
 
 ## What it does
@@ -28,7 +30,7 @@ A column on the left chooses the page. The panel is worked with a controller or 
   - **Mouse and keyboard**: makes this PC the one that gets the input. One PC has it at a time, so switching it on for one switches it off for the other. With every switch off no PC gets the input.
   - **Sound of this PC**: plays its sound. One PC is heard at a time. With a receiver from before v0.1.2 the page says that the receiver sends no sound.
 - **Layout**: the width of a monitor panel, the distance of the starting layout, whether the places of the panels are kept across starts, whether the room is shown, and **Reset layout**, which puts every panel back in front of the user.
-- **Input**: whether a left click turns input on, the pointer speed, whether the sound follows the input to another PC, and the two shortcuts.
+- **Input**: whether a left click turns input on, the pointer speed, whether the sound follows the input to another PC, whether the key service is on, with the buttons that open the settings of Android where it is turned on, a key that can stand in for the Windows key, and the two shortcuts.
 - **Image**: the highest frame rate and bit rate asked of the PCs, and **Lower rate**, which asks for one picture per second from the monitors of a PC that does not have the input.
 - **About**: the versions, the PC that gets the logs, and how many log lines were lost.
 
@@ -45,6 +47,18 @@ When input comes on, the app asks for pointer capture through the window of the 
 Input goes off by itself when the system takes the capture away, which a press on a panel with a controller or a hand does, and when the menu of the headset or its keyboard opens. A click of the mouse turns it on again.
 
 The keys of a keyboard connected to the headset reach the window of the activity and go to the PC from there.
+
+### The Windows key
+
+The Windows key is the one key the headset does not leave to an app. It reaches the app and the PC, but about a tenth of a second after it is let go the headset opens its own menu and takes the pointer capture away, which turns the input off. This was seen on every one of nine presses in the logs.
+
+The way to keep the key from the headset is the one the phone app uses for Android: an accessibility service, **Conflux key capture**, which gets key events before the system does. A key it takes never reaches the system. It asks for key events only, takes them only while input to a PC is on and this app is in front, and otherwise lets every key through, so the Windows key still opens the menu of the headset while no PC is being controlled.
+
+Only the user can turn the service on, in the accessibility settings of Android. The headset has Android's settings app but does not show it in its menus, and it answers the usual request for these settings with its own settings instead: a first build that asked that way opened the settings of the headset. So the page **Input** of the settings names the pages of Android's settings app outright, with three buttons. **Accessibility** opens its accessibility page, **Settings** its first page, and **App info** its page about this app, which is where a phone keeps "Allow restricted settings" for an app installed from an APK file. Every press logs which page was asked for and whether the system accepted it, and the first press also logs which such pages the settings app of the headset has.
+
+This was tried on a Quest 3 on 2026-11-26. The usual request has two takers on the headset, `com.oculus.vrshell/.intents.AndroidIntentsRelayActivity`, which shows the settings of the headset, and the page of Android's settings app. Named outright, `com.android.settings/.Settings$AccessibilitySettingsActivity` and `com.android.settings/.applications.InstalledAppDetails` both opened, and the user turned the service on there. After that, ten presses of the Windows key came through the service and went to the PC, and the headset took nothing away: the capture stayed, the session stayed in focus, and the input stayed on. Before, every press had ended the capture within an eighth of a second.
+
+In case it cannot be turned on, the same page can make another key stand in: Right Ctrl, Menu or Caps Lock then goes to the PC as its Windows key, alone for the Start menu and held down with other keys for shortcuts, and the Windows key itself is not sent, so that a press of it does not open the Start menu and the menu of the headset at once. This is off unless it is chosen. A key sent under another code carries `sent_as=125` in its `KEY` line.
 
 The sound is played through the [audio protocol](../../docs/audio-protocol.md). Its volume is that of the headset.
 

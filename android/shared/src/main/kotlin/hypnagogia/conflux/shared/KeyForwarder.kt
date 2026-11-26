@@ -27,6 +27,15 @@ object KeyForwarder {
     /** Shows the next monitor of the active PC. Set by the activity, which owns the image. */
     var onScreenSwitch: (() -> Unit)? = null
 
+    /**
+     * Scan code of the key that goes to the PC as its Windows key, or zero
+     * for none. A headset opens its own menu on the Windows key and takes the
+     * input away, and an app cannot keep the key from it. With a stand-in set,
+     * the Windows key itself is left to the headset and reaches no PC.
+     */
+    @Volatile
+    var windowsKeyStandIn = 0
+
     val keysSent = AtomicLong()
 
     private val tracker = KeyTracker()
@@ -43,8 +52,11 @@ object KeyForwarder {
                 shortcut = isShortcut(e),
             )
         }
-        if (decision.forward) {
-            Pcs.active?.input?.key(e.scanCode, pressed)
+        // The code the key goes to the PC under, which differs for the
+        // stand-in of the Windows key, and is none for a key that is not sent.
+        val sentAs = if (decision.forward) KeyTracker.sentAs(e.scanCode, windowsKeyStandIn) else null
+        if (sentAs != null) {
+            Pcs.active?.input?.key(sentAs, pressed)
             if (pressed && e.repeatCount == 0) keysSent.incrementAndGet()
         }
 
@@ -56,7 +68,9 @@ object KeyForwarder {
             "scan=${if (typesCharacter) "-" else e.scanCode.toString()} " +
             "src=0x${Integer.toHexString(e.source)} dev=${e.deviceId} " +
             "meta=0x${Integer.toHexString(e.metaState)} repeat=${e.repeatCount} " +
-            "forwarded=${decision.forward} via=$via t=${e.eventTime}"
+            "forwarded=${sentAs != null}" +
+            (if (sentAs != null && sentAs != e.scanCode) " sent_as=$sentAs" else "") +
+            " via=$via t=${e.eventTime}"
         RemoteLog.log("KEY", description)
 
         // After the log line of the key, so that the log reads in order.
@@ -147,5 +161,24 @@ class KeyTracker {
 
     companion object {
         val IGNORED = Decision(take = false, forward = false, command = false)
+
+        /** Linux key codes, which is what the input protocol carries. */
+        const val LEFT_WINDOWS = 125
+        const val RIGHT_WINDOWS = 126
+
+        /**
+         * The code a key that is forwarded goes to the PC under, or null when
+         * it does not go. [standIn] is the scan code of the key that stands in
+         * for the Windows key, or zero for none. With a stand-in, that key
+         * becomes the left Windows key, and the Windows keys themselves are
+         * not sent, so that a press meant for the headset does not open the
+         * Start menu of the PC as well.
+         */
+        fun sentAs(scanCode: Int, standIn: Int): Int? = when {
+            standIn == 0 -> scanCode
+            scanCode == standIn -> LEFT_WINDOWS
+            scanCode == LEFT_WINDOWS || scanCode == RIGHT_WINDOWS -> null
+            else -> scanCode
+        }
     }
 }
