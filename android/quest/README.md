@@ -4,7 +4,9 @@ The client for the Quest 3, built with [Meta Spatial SDK](https://developers.met
 
 **Versions 0.1.0 to 0.1.2 were run on a Quest 3**, on 2026-11-25. In v0.1.2 two monitor panels, the mouse, the keyboard, the moving of panels and the sound of the PC work. What the tests showed is in the [brief](../../docs/spatial-client-brief.md#what-the-tests-of-the-client-showed).
 
-**Version 0.1.6 was built and has not been run.** It only drops a button of the settings that could not work.
+**Version 0.1.7 was run on a Quest 3**, on 2026-11-26. It was meant to show how Android treats the restricted settings of the app, which decides whether the key service can be turned on. The headset refuses that question, so the row for it shows an error. Everything else is as in v0.1.6.
+
+**Version 0.1.6 was run on a Quest 3**, on 2026-11-26. It only drops a button of the settings that could not work.
 
 **Version 0.1.5 was run on a Quest 3**, on 2026-11-26. It adds the key service that keeps the Windows key from the headset, which works, and a key that can stand in for it, which was not tried.
 
@@ -58,7 +60,15 @@ The way to keep the key from the headset is the one the phone app uses for Andro
 
 Only the user can turn the service on, in the accessibility settings of Android. The headset has Android's settings app but does not show it in its menus, and it answers the usual request for these settings with its own settings instead: a first build that asked that way opened the settings of the headset. So the page **Input** of the settings names the pages of Android's settings app outright, with two buttons. **Accessibility** opens its accessibility page, and **App info** its page about this app, which is where a phone keeps "Allow restricted settings" for an app installed from an APK file. Every press logs which page was asked for and whether the system accepted it, and the first press also logs which such pages the settings app of the headset has.
 
-This was tried on a Quest 3 on 2026-11-26. The usual request has two takers on the headset, `com.oculus.vrshell/.intents.AndroidIntentsRelayActivity`, which shows the settings of the headset, and the page of Android's settings app. Named outright, `com.android.settings/.Settings$AccessibilitySettingsActivity` and `com.android.settings/.applications.InstalledAppDetails` both opened, and the user turned the service on there. The first page of that app, `com.android.settings.Settings`, is closed to other apps on the headset, so v0.1.6 dropped the button that v0.1.5 had for it. After that, ten presses of the Windows key came through the service and went to the PC, and the headset took nothing away: the capture stayed, the session stayed in focus, and the input stayed on. Before, every press had ended the capture within an eighth of a second.
+This was tried on a Quest 3 on 2026-11-26. The usual request has two takers on the headset, `com.oculus.vrshell/.intents.AndroidIntentsRelayActivity`, which shows the settings of the headset, and the page of Android's settings app. Named outright, `com.android.settings/.Settings$AccessibilitySettingsActivity` and `com.android.settings/.applications.InstalledAppDetails` both opened, and the user turned the service on there. The first page of that app, `com.android.settings.Settings`, is closed to other apps on the headset, so v0.1.6 dropped the button that v0.1.5 had for it.
+
+Installing an update switches the service off again, and Android blocks it anew, as it does for every app installed from a file. This was seen when v0.1.6 was installed over v0.1.5, and again with v0.1.7. Turning it back on takes three steps in this order, which worked all three times it was done, and in another order the second one offers nothing:
+
+1. **Accessibility**, and a tap on Conflux key capture, which is greyed out. Android shows a dialog that says the setting is restricted.
+2. **App info**. Only now does the page have a menu with three dots, and in it "Allow restricted settings".
+3. **Accessibility** again, where the service can be switched on.
+
+v0.1.7 was meant to make the row with **App info** say which of these steps is next, by asking Android how it treats the restricted settings of the app: blocked, blocked with the dialog shown, or allowed. On the Quest 3 the question is refused with a security error, so the row shows `unknown:SecurityException` and not the state. The code for it is still there. What does work is the note in the logs of whether Android has the service switched on. After that, ten presses of the Windows key came through the service and went to the PC, and the headset took nothing away: the capture stayed, the session stayed in focus, and the input stayed on. Before, every press had ended the capture within an eighth of a second.
 
 In case it cannot be turned on, the same page can make another key stand in: Right Ctrl, Menu or Caps Lock then goes to the PC as its Windows key, alone for the Start menu and held down with other keys for shortcuts, and the Windows key itself is not sent, so that a press of it does not open the Start menu and the menu of the headset at once. This is off unless it is chosen. A key sent under another code carries `sent_as=125` in its `KEY` line.
 
@@ -106,7 +116,7 @@ The headset is not connected by cable, so the logs sent to the receiver are the 
 | `CAPTURE` | `input on` with the PC and what turned it on, `request` with the focus at that moment, `deferred` when the window has no focus yet, `state=on` or `state=off`, `not granted` when no answer came within a second, `input off` with the reason |
 | `CAP`, `UNCAP`, `KEY` | As in the phone app, with `route=` or `via=` saying whether the event came through the `window` of the activity or through the `control` or the `settings` panel. Of uncaptured movement every twentieth event is logged. `forwarded=true` on an `UNCAP` line marks an event that was sent to the PC without capture |
 | `FOCUS` | Focus of the window of the activity (`window=`), of the control panel (`control=`) and of the settings panel (`settings=`) |
-| `LIFECYCLE` | Activity state changes, and `session=` for the state of the VR session |
+| `LIFECYCLE` | Activity state changes, and `session=` for the state of the VR session. `resume` also carries the state of the key service, as do the `QUEST` lines of the two buttons that open Android's settings: `keyservice=` for whether it runs, `listed=` for whether Android has it switched on, and `restricted_settings=`, which was meant to say `allowed`, `ignored` when the dialog was shown, or `errored` when the setting is blocked, and on the Quest 3 always says `unknown:SecurityException` |
 | `AUDIO` | `started` with the sample rate and the size of the player's buffer, `ended` with the reason, `unsupported` for a receiver without sound. Every five seconds: the bit rate, `received_ms`, `dropped_ms` for sound thrown away because the player was full, `waiting_ms` for sound in the player, `starts` for how often sound began on an empty player, and `underruns` |
 | `ERROR` | A caught exception with the step it happened in |
 

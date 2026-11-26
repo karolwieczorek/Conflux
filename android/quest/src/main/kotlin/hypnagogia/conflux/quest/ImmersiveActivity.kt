@@ -4,9 +4,11 @@ import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
+import android.app.AppOpsManager
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.Process
 import android.provider.Settings
 import android.view.InputDevice
 import android.view.KeyEvent
@@ -323,7 +325,7 @@ class ImmersiveActivity : AppSystemActivity(), SettingsHost {
     override fun onResume() {
         super.onResume()
         resumed = true
-        RemoteLog.log("LIFECYCLE", "resume keyservice=${KeyCaptureService.running}")
+        RemoteLog.log("LIFECYCLE", "resume ${keyServiceState()}")
     }
 
     override fun onPause() {
@@ -715,8 +717,46 @@ class ImmersiveActivity : AppSystemActivity(), SettingsHost {
      * key service on. Whether the headset shows them is not known, so both
      * outcomes are logged.
      */
+    /**
+     * How Android treats the restricted settings of this app, which is what
+     * decides whether the key service can be turned on:
+     * `allowed`, `ignored` when Android has shown its dialog and now offers
+     * "Allow restricted settings" in the app info, `errored` when it blocks
+     * the setting and has not shown the dialog since the app was installed,
+     * or `default`. Android sets it again on every install from a file.
+     */
+    override fun restrictedSettings(): String = try {
+        val appOps = getSystemService(AppOpsManager::class.java)
+        when (val mode = appOps.unsafeCheckOpNoThrow(OP_RESTRICTED_SETTINGS, Process.myUid(), packageName)) {
+            AppOpsManager.MODE_ALLOWED -> "allowed"
+            AppOpsManager.MODE_IGNORED -> "ignored"
+            AppOpsManager.MODE_ERRORED -> "errored"
+            AppOpsManager.MODE_DEFAULT -> "default"
+            else -> "mode$mode"
+        }
+    } catch (e: Exception) {
+        "unknown:${e.javaClass.simpleName}"
+    }
+
+    /** Whether Android lists the key service among those that are switched on, running or not. */
+    private fun keyServiceListed(): Boolean = try {
+        Settings.Secure.getString(contentResolver, "enabled_accessibility_services").orEmpty()
+            .contains("$packageName/")
+    } catch (e: Exception) {
+        false
+    }
+
+    /**
+     * For the logs: everything that says why the key service is or is not
+     * working. It is logged when the app comes to the front and when one of
+     * the two buttons that open a page of Android's settings is pressed, so
+     * the log holds the state before and after every visit there.
+     */
+    private fun keyServiceState(): String =
+        "keyservice=${KeyCaptureService.running} listed=${keyServiceListed()} restricted_settings=${restrictedSettings()}"
+
     override fun openKeyServiceSettings() {
-        step("opening the accessibility settings keyservice=${KeyCaptureService.running}")
+        step("opening the accessibility settings ${keyServiceState()}")
         logSettingsApp()
         // The headset answers the usual request for these settings with its
         // own settings, as the first test showed. So the pages of Android's
@@ -736,7 +776,7 @@ class ImmersiveActivity : AppSystemActivity(), SettingsHost {
 
     /** Opens the page of Android about this app, where a phone keeps "Allow restricted settings". */
     override fun openAppInfo() {
-        step("opening the app info")
+        step("opening the app info ${keyServiceState()}")
         val request = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))
         openFirst(
             "app info",
@@ -1338,6 +1378,9 @@ class ImmersiveActivity : AppSystemActivity(), SettingsHost {
 
         /** The settings app of Android itself, which the headset has but does not show in its menus. */
         const val ANDROID_SETTINGS = "com.android.settings"
+
+        /** The name under which Android keeps whether an app may have settings such as an accessibility service. */
+        const val OP_RESTRICTED_SETTINGS = "android:access_restricted_settings"
 
         const val PLACE_CONTROL = "control"
         const val PLACE_SETTINGS = "settings"

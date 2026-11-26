@@ -47,6 +47,9 @@ interface SettingsHost {
     /** Opens the page of the system about this app. */
     fun openAppInfo()
 
+    /** How Android treats the restricted settings of this app: `allowed`, `ignored`, `errored` or another word. */
+    fun restrictedSettings(): String
+
     /** A value of [QuestSettings] changed and is to be applied. [what] names it for the log. */
     fun settingChanged(what: String)
 
@@ -338,8 +341,20 @@ class SettingsPanel(context: Context, private val host: SettingsHost) : PanelRoo
             action("Accessibility") { host.openKeyServiceSettings() },
         )
         row(
-            "This app in Android's settings",
-            { "Where Android keeps \"Allow restricted settings\", should it ask for that first." },
+            "Restricted settings of this app",
+            {
+                // Android sets this again whenever the app is installed from a file.
+                when (val state = host.restrictedSettings()) {
+                    "allowed" -> "Allowed. The service can be switched on under Accessibility."
+                    "ignored" ->
+                        "Blocked, and Android has shown its dialog. App info now has a menu with " +
+                            "\"Allow restricted settings\"."
+                    "errored" ->
+                        "Blocked. Tap Conflux key capture under Accessibility to get the dialog of Android. " +
+                            "Only after that does App info offer \"Allow restricted settings\"."
+                    else -> "Android reports \"$state\"."
+                }
+            },
             action("App info") { host.openAppInfo() },
         )
         row(
