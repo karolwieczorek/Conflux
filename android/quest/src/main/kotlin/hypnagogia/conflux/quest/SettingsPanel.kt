@@ -44,9 +44,6 @@ interface SettingsHost {
     /** Opens the settings of the system in which the key service is turned on. */
     fun openKeyServiceSettings()
 
-    /** Opens the first page of Android's own settings app. */
-    fun openAndroidSettings()
-
     /** Opens the page of the system about this app. */
     fun openAppInfo()
 
@@ -341,12 +338,8 @@ class SettingsPanel(context: Context, private val host: SettingsHost) : PanelRoo
             action("Accessibility") { host.openKeyServiceSettings() },
         )
         row(
-            "Android's own settings",
-            {
-                "If the button above shows the settings of the headset instead. " +
-                    "App info is where Android keeps \"Allow restricted settings\"."
-            },
-            action("Settings") { host.openAndroidSettings() },
+            "This app in Android's settings",
+            { "Where Android keeps \"Allow restricted settings\", should it ask for that first." },
             action("App info") { host.openAppInfo() },
         )
         row(

@@ -725,22 +725,10 @@ class ImmersiveActivity : AppSystemActivity(), SettingsHost {
             .filter { it.packageName == ANDROID_SETTINGS }
         openFirst(
             "accessibility settings",
+            // The first page of that app is not among them: on the headset it
+            // is closed to other apps.
             handlers + listOf(
                 ComponentName(ANDROID_SETTINGS, "$ANDROID_SETTINGS.Settings\$AccessibilitySettingsActivity"),
-                ComponentName(ANDROID_SETTINGS, "$ANDROID_SETTINGS.Settings"),
-            ),
-            data = null,
-        )
-    }
-
-    /** Opens the first page of Android's own settings app, from which the user can go on by hand. */
-    override fun openAndroidSettings() {
-        step("opening the settings of Android")
-        openFirst(
-            "settings of Android",
-            listOf(
-                ComponentName(ANDROID_SETTINGS, "$ANDROID_SETTINGS.Settings"),
-                ComponentName(ANDROID_SETTINGS, "$ANDROID_SETTINGS.homepage.SettingsHomepageActivity"),
             ),
             data = null,
         )
