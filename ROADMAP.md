@@ -51,7 +51,14 @@ To begin with, logs are lines of text sent over TCP, and the PC address is typed
 
 Observed on Windows 11: the On-Screen Keyboard and Task Manager block the input sent from the phone, the mouse as well as the keyboard. Both run with higher privileges than the receiver, and Windows does not let a program inject input into the windows of a more privileged one. Starting the receiver as administrator removes the block: with it the input reached both, tried from the Quest 3 with receiver v0.1.2. The price is described in the [README of the receiver](receiver/README.md#mouse-and-keyboard-input).
 
-That is half of what the block was. The other half is the UAC prompt itself. Windows shows it on a desktop of its own, the secure desktop, which a program of the user does not see and cannot send input to, whatever its rights. A receiver started as administrator changes nothing there. Reaching it takes a part of the receiver that runs as a service of the system, or the prompt has to be moved off the secure desktop in the settings of Windows, which lowers the protection the prompt gives. Neither was tried.
+That is half of what the block was. The other half is the UAC prompt itself. Windows shows it on a desktop of its own, the secure desktop, which a program of the user does not see and cannot send input to, whatever its rights. A receiver started as administrator changes nothing there. The aim is to show the prompt and to answer it with the input of the headset, as Virtual Desktop and TeamViewer do. Moving the prompt off the secure desktop in the settings of Windows would lower the protection it gives and is not the way.
+
+What is known about the way, from documentation and from how other programs do it, with nothing tried here:
+
+- Only the system account reaches the secure desktop. A service that runs as the system starts a process in the session of the user, and a thread of that process attaches itself to whichever desktop takes the input at the moment.
+- Windows Graphics Capture, which the receiver uses, does not capture the secure desktop. Desktop Duplication does, from such a process.
+- Input is sent from a thread attached to the secure desktop.
+- A receiver that can answer the prompt lets whoever reaches its port take over the PC. The connections have no authentication today, so that has to come first, before such a receiver listens on a network.
 
 This stage does not cover image streaming, a physical keyboard, the Quest or ALVR integration.
 
@@ -198,6 +205,7 @@ For measurements, here and in stage 5, we assume about 30–60 FPS for the deskt
 - The role of ALVR in the Quest client. Stage 6 decides.
 - Whether input in the headset comes from devices connected to the Quest or stays with the phone as a bridge. Stage 6 decides.
 - How a connection to the chosen PC is set up, beyond typing its address by hand.
+- How the connections are protected. Today nothing is encrypted and the receiver does not ask who connects, while the keys sent can spell a password and the image can show one. Both are needed: only devices the user paired may connect, and input, image, sound and logs travel encrypted. This has to be in place before the receiver can answer the UAC prompt.
 - The action that switches the active PC. Stage 5 decides it for the phone.
 - How the layout of the monitors behaves when the active PC changes in VR.
 - How a passive PC is kept ready for a switch. Stage 5 decides.
