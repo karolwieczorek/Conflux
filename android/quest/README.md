@@ -4,6 +4,8 @@ The client for the Quest 3, built with [Meta Spatial SDK](https://developers.met
 
 **Versions 0.1.0 to 0.1.2 were run on a Quest 3**, on 2026-11-25. In v0.1.2 two monitor panels, the mouse, the keyboard, the moving of panels and the sound of the PC work. What the tests showed is in the [brief](../../docs/spatial-client-brief.md#what-the-tests-of-the-client-showed).
 
+**Version 0.1.8 was run on a Quest 3**, on 2026-12-05. It puts a frame around the screens of the PC that has the input. The frame is made of plain objects of the scene, the first in this client that are not panels, and it works: it shows, and it changes with the input. Around a monitor that is not 16:9 it stands off the screen at the top and the bottom, which is a fault of the panel and not of the frame. [The test](#the-test-of-v018) is at the end.
+
 **Version 0.1.7 was run on a Quest 3**, on 2026-11-26. It was meant to show how Android treats the restricted settings of the app, which decides whether the key service can be turned on. The headset refuses that question, so the row for it shows an error. Everything else is as in v0.1.6.
 
 **Version 0.1.6 was run on a Quest 3**, on 2026-11-26. It only drops a button of the settings that could not work.
@@ -17,10 +19,11 @@ The client for the Quest 3, built with [Meta Spatial SDK](https://developers.met
 The app is an immersive app with passthrough: the room stays visible, and panels stand in it.
 
 - **A monitor panel for every monitor that is switched on**, of every joined PC. It is a video panel of Spatial SDK (`VideoSurfacePanelRegistration`), and the H.264 decoder of a `VideoLink` writes straight into its surface. Every monitor has an image connection of its own. Six such panels are made when the app starts and stay hidden until a monitor needs one, so six monitors can be on at a time. How many streams the headset decodes at once is not known.
+- **A frame around every screen of the PC that has the input.** It is bright while the mouse and the keyboard go to that PC, and dim while that PC is chosen for the input but the input is off. The screens of the other PCs have none. A frame is four thin boxes around the panel that hang on it, so they move with it. They are objects of the scene and not panels: the headset draws at most 16 layers in a picture, every monitor panel is one of them, and a frame takes none.
 - **The control panel** shows the state of the connections, of the monitor panels and of the input as text, and has the button that opens and closes the settings.
 - **The settings panel** is where everything is changed. It is described below.
 
-A monitor panel takes the proportions of its monitor. Every panel can be grabbed and moved with a controller or a hand, and the app keeps the place it was moved to.
+A monitor panel is meant to take the proportions of its monitor, and does not: every one of them is 16:9, as [the test of v0.1.8](#what-it-showed) found. Every panel can be grabbed and moved with a controller or a hand, and the app keeps the place it was moved to.
 
 On its very first start the app joins the PC named by `quest.default.pc` in `android/local.properties`, so that a test needs no typing. After that it remembers the joined PCs like the phone app does.
 
@@ -33,7 +36,7 @@ A column on the left chooses the page. The panel is worked with a controller or 
   - **Monitors**: a switch for each monitor the PC has. A monitor that is on gets a panel and a stream, and one that is off costs nothing. The first monitor of a newly joined PC is shown at once, and when the PC has listed its monitors, all of them are switched on. After that the choice is kept for that PC.
   - **Mouse and keyboard**: makes this PC the one that gets the input. One PC has it at a time, so switching it on for one switches it off for the other. With every switch off no PC gets the input.
   - **Sound of this PC**: plays its sound. One PC is heard at a time. With a receiver from before v0.1.2 the page says that the receiver sends no sound.
-- **Layout**: the width of a monitor panel, the distance of the starting layout, whether the places of the panels are kept across starts, whether the room is shown, and **Reset layout**, which puts every panel back in front of the user.
+- **Layout**: the width of a monitor panel, the distance of the starting layout, whether the places of the panels are kept across starts, whether the room is shown, and **Reset layout**, which puts every panel back in front of the user. Below them, whether the screens of the PC with the input get a frame, and how wide its bars are: 3, 6 or 12 mm.
 - **Input**: whether a left click turns input on, the pointer speed, whether the sound follows the input to another PC, whether the key service is on, with the buttons that open the settings of Android where it is turned on, a key that can stand in for the Windows key, and the two shortcuts.
 - **Image**: the highest frame rate and bit rate asked of the PCs, and **Lower rate**, which asks for one picture per second from the monitors of a PC that does not have the input.
 - **About**: the versions, the PC that gets the logs, and how many log lines were lost.
@@ -111,8 +114,8 @@ The headset is not connected by cable, so the logs sent to the receiver are the 
 | Tag | Meaning |
 |---|---|
 | `SESSION` | Carries `client=quest` and the version of Spatial SDK, which tells its sessions from those of the phone app |
-| `QUEST` | A step of the start-up and of the panels, in order: `registerFeatures`, `onCreate before the SDK`, `onCreate after the SDK`, `asset loader set up`, `settings` with every stored value, `registerPanels`, `onSceneReady`, and `created hidden` for each monitor panel and for the settings panel. For a monitor panel, named `panel1` to `panel6`: `settings asked`, `surface received`, `opened` with the PC and the monitor, `picture` with the size the decoder reported, `resized`, `stream asked again` when the frame rate or bit rate changed, `closed`. `pc=N lists` when a PC named its monitors. `setting` for every change made in the settings panel, `settings opened` and `closed`, `panel moved` with the new place, `layout reset` |
-| `STATE` | Every five seconds: input, whether it is switched on for a PC and for which, capture, focus of the window and of the two panels, every monitor panel in use with its PC, its monitor, the state of its stream and its count of pictures, the sound, the counters of movement with and without capture, and how many keys arrived through the window and through a panel |
+| `QUEST` | A step of the start-up and of the panels, in order: `registerFeatures`, `onCreate before the SDK`, `onCreate after the SDK`, `asset loader set up`, `settings` with every stored value, `registerPanels`, `onSceneReady`, and `created hidden` for each monitor panel and for the settings panel. For a monitor panel, named `panel1` to `panel6`: `settings asked`, `surface received`, `opened` with the PC and the monitor, `picture` with the size the decoder reported, `resized`, `stream asked again` when the frame rate or bit rate changed, `closed`. `pc=N lists` when a PC named its monitors. `setting` for every change made in the settings panel, `settings opened` and `closed`, `panel moved` with the new place, `layout reset`. For the frame of a monitor panel: `frames created hidden` with the numbers of its objects, `frame laid out` with the size of the panel and the width of the bars, `frame live`, `frame paused` or `frame off` with what it was before, and after each of the first two and after every move of the panel a line with `top_bar_from_middle_m` and `expected_m`, which agree while the bars follow the panel |
+| `STATE` | Every five seconds: input, whether it is switched on for a PC and for which, capture, focus of the window and of the two panels, every monitor panel in use with its PC, its monitor, the state of its stream and its count of pictures, the state of the frame of each of them, the sound, the counters of movement with and without capture, and how many keys arrived through the window and through a panel |
 | `CAPTURE` | `input on` with the PC and what turned it on, `request` with the focus at that moment, `deferred` when the window has no focus yet, `state=on` or `state=off`, `not granted` when no answer came within a second, `input off` with the reason |
 | `CAP`, `UNCAP`, `KEY` | As in the phone app, with `route=` or `via=` saying whether the event came through the `window` of the activity or through the `control` or the `settings` panel. Of uncaptured movement every twentieth event is logged. `forwarded=true` on an `UNCAP` line marks an event that was sent to the PC without capture |
 | `FOCUS` | Focus of the window of the activity (`window=`), of the control panel (`control=`) and of the settings panel (`settings=`) |
@@ -123,6 +126,26 @@ The headset is not connected by cable, so the logs sent to the receiver are the 
 An uncaught exception is written to a file on the headset and sent as `CRASH` lines on the next start, so after a crash the app has to be started once more. A crash inside the native library of the SDK leaves no such record; the last `QUEST` line then shows how far the start got.
 
 As everywhere in the project, a key that types a character is logged without saying which one.
+
+## The test of v0.1.8
+
+What is known from the library of the SDK, read before this was written: it has boxes with a colour of their own that are not panels, an object can hang on another, and a monitor panel is drawn as a layer of the compositor. What only the headset can show:
+
+1. **Is there a frame at all?** With input on, every screen of the PC that has it should stand in a thin blue frame, and the screens of another PC in none. The logs say `frame live` for those panels either way, so this one is for the eyes.
+2. **Does it sit right?** Four bars that touch the edges of the screen and meet at the corners, with no gap and nothing over the picture. A monitor of other proportions, such as 1680×1050, shows whether the frame takes the shape of its panel.
+3. **Does it follow?** Grab a framed screen with a hand and move it. The frame should stay on it while it moves. After the move the log has `top_bar_from_middle_m` next to `expected_m`.
+4. **Does it change?** Ctrl+Alt+F3 turns input off, and the frame should turn grey. A click turns it blue again. Ctrl+Alt+F1 should move it to the screens of the other PC.
+5. **Does it flicker or get in the way** of the picture or of grabbing the panel?
+
+Should the frame be wrong in a way that disturbs, the page **Layout** of the settings switches it off.
+
+### What it showed
+
+Run on 2026-12-05 with two PCs, one of them with monitors of 1920×1080 and 1680×1050. The user: the frame works and is fine, except that on 1680×1050 it has a gap at the top and at the bottom. The logs show the frame grey before the first click, blue after it, moved to the screen of the other PC and back, and no error. No panel was moved in that run, so step 3 is still open.
+
+The gap is the panel's, not the frame's. The frame was laid out for a panel of 1.6 × 1.0 m, which is the shape of that monitor, and the panel is 1.6 × 0.9 m, the shape every panel is made with. The client asks for the other shape by setting `PanelDimensions`, and in SDK 0.15.0 that component is read only when the panel is made: `PanelDimensionsSystem` stores the size, and nothing but the constructor of `PanelSceneObject` looks it up. Since v0.1.4, which makes every panel at the start, a monitor that is not 16:9 has therefore been shown in a 16:9 panel, its picture stretched sideways by about a ninth. The frame only made that visible.
+
+The SDK has a call for an existing panel, `PanelSceneObject.reshape`, which builds the shape anew and keeps the surface. It is not used yet.
 
 ## The next test
 

@@ -298,6 +298,24 @@ class SettingsPanel(context: Context, private val host: SettingsHost) : PanelRoo
             },
         )
         row("Starting layout", { "Puts every panel back in front of you." }, action("Reset layout") { host.resetLayout() })
+
+        heading("Frame")
+        row(
+            "Frame around the screens of the PC with the input",
+            { "Bright while the mouse and the keyboard go to that PC, dim while input is off." },
+            toggle({ QuestSettings.frameOn }) {
+                QuestSettings.frameOn = it
+                host.settingChanged("frame_on=$it")
+            },
+        )
+        row(
+            "Width of the frame",
+            null,
+            choice(listOf("3 mm" to 3, "6 mm" to 6, "12 mm" to 12), { QuestSettings.frameMm }) {
+                QuestSettings.frameMm = it
+                host.settingChanged("frame_mm=$it")
+            },
+        )
     }
 
     private fun buildInput() {

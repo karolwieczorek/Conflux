@@ -15,6 +15,7 @@ import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.Surface
 import android.view.View
+import com.meta.spatial.core.Color4
 import com.meta.spatial.core.Entity
 import com.meta.spatial.core.Pose
 import com.meta.spatial.core.Quaternion
@@ -26,20 +27,28 @@ import com.meta.spatial.runtime.NetworkedAssetLoader
 import com.meta.spatial.runtime.ReferenceSpace
 import com.meta.spatial.runtime.SessionState
 import com.meta.spatial.toolkit.AppSystemActivity
+import com.meta.spatial.toolkit.Box
 import com.meta.spatial.toolkit.DpDisplayOptions
 import com.meta.spatial.toolkit.Grabbable
+import com.meta.spatial.toolkit.Hittable
+import com.meta.spatial.toolkit.Material
 import com.meta.spatial.toolkit.MediaPanelRenderOptions
 import com.meta.spatial.toolkit.MediaPanelSettings
+import com.meta.spatial.toolkit.Mesh
+import com.meta.spatial.toolkit.MeshCollision
 import com.meta.spatial.toolkit.Panel
 import com.meta.spatial.toolkit.PanelDimensions
 import com.meta.spatial.toolkit.PanelRegistration
 import com.meta.spatial.toolkit.PixelDisplayOptions
 import com.meta.spatial.toolkit.QuadShapeOptions
+import com.meta.spatial.toolkit.Scale
 import com.meta.spatial.toolkit.Transform
+import com.meta.spatial.toolkit.TransformParent
 import com.meta.spatial.toolkit.UIPanelSettings
 import com.meta.spatial.toolkit.VideoSurfacePanelRegistration
 import com.meta.spatial.toolkit.Visible
 import com.meta.spatial.toolkit.ViewPanelRegistration
+import com.meta.spatial.toolkit.getAbsoluteTransform
 import com.meta.spatial.vr.VRFeature
 import hypnagogia.conflux.shared.AudioLink
 import hypnagogia.conflux.shared.InputProtocol
@@ -54,6 +63,7 @@ import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.roundToInt
 import kotlin.math.sin
+import kotlin.math.sqrt
 
 /**
  * The immersive activity of the Quest client, built with Meta Spatial SDK.
@@ -67,6 +77,9 @@ import kotlin.math.sin
  * Every panel is made once, when the scene is ready, as the samples of the
  * SDK do. A panel that is not in use is hidden, and showing a monitor shows
  * one of them.
+ *
+ * The screens of the PC that has the input stand in a frame. It is made of
+ * plain objects of the scene, which are not panels.
  *
  * There is no cable to the headset, so every step that can fail is logged to
  * the receiver.
@@ -99,9 +112,30 @@ class ImmersiveActivity : AppSystemActivity(), SettingsHost {
         var picturesPerSecond = 0f
         var fallbackLogged = false
 
+        /** The bars of the frame around the panel, a set of four for each state in which a frame is shown. */
+        var frames: Map<FrameState, List<Entity>> = emptyMap()
+
+        /** What the frame shows now. */
+        var frameState = FrameState.OFF
+
+        /** The size of the panel and the width of the bars they were last laid out for. */
+        var frameLaidOut = ""
+
         /** The name under which the place of the panel of this monitor is stored. */
         val place: String
             get() = "monitor@${pc?.endpoint}#$monitor"
+    }
+
+    /** What the frame around a monitor panel says about the input of its PC. */
+    private enum class FrameState(val label: String) {
+        /** The PC does not have the input, so its screens have no frame. */
+        OFF("off"),
+
+        /** The PC has the input, but the mouse and the keyboard do not go to it now. */
+        PAUSED("paused"),
+
+        /** The mouse and the keyboard go to the PC. */
+        LIVE("live"),
     }
 
     private val handler = Handler(Looper.getMainLooper())
@@ -202,7 +236,8 @@ class ImmersiveActivity : AppSystemActivity(), SettingsHost {
                 "pointer_speed=${QuestSettings.pointerSpeed} sound_on=${QuestSettings.soundOn} " +
                 "sound_pc=${QuestSettings.soundPc} sound_follows_input=${QuestSettings.soundFollowsInput} " +
                 "max_fps=${QuestSettings.maxFps} max_bitrate_kbps=${QuestSettings.maxBitrateKbps} " +
-                "lower_rate_without_input=${QuestSettings.lowerRateWithoutInput}",
+                "lower_rate_without_input=${QuestSettings.lowerRateWithoutInput} " +
+                "frame_on=${QuestSettings.frameOn} frame_mm=${QuestSettings.frameMm}",
         )
 
         for (id in InputDevice.getDeviceIds()) {
@@ -298,6 +333,8 @@ class ImmersiveActivity : AppSystemActivity(), SettingsHost {
                 slot.entity = entity
                 step("${slot.name}: entity=${entity.id} created hidden")
             }
+            // Apart from the panel, so that a frame that cannot be made costs the frame only.
+            guarded("${slot.name} frame") { slot.entity?.let { createFrames(slot, it) } }
         }
         guarded("settings entity") {
             val entity = Entity.create(
@@ -402,6 +439,7 @@ class ImmersiveActivity : AppSystemActivity(), SettingsHost {
                     lastPlace[place] = now
                     QuestSettings.setPlace(place, now)
                     step("panel moved place=$place to=${now.joinToString(",") { "%.2f".format(Locale.ROOT, it) }}")
+                    slots.firstOrNull { it.pc != null && it.place == place }?.let { logFrame(it, "the panel moved") }
                 }
             }
         }
@@ -430,6 +468,144 @@ class ImmersiveActivity : AppSystemActivity(), SettingsHost {
     private fun startPose(slot: MonitorSlot) =
         poseAround(slot.angleDegrees, QuestSettings.distanceM, MONITOR_CENTRE_HEIGHT_M)
 
+    // --- The frame around the screens of the PC with the input -------------
+
+    /**
+     * Makes the frames of a monitor panel, hidden: one for each state in
+     * which a frame is shown. A frame is four thin boxes around the panel.
+     *
+     * The boxes are plain objects of the scene and not panels, so they take
+     * none of the layers the headset draws panels with. They lie next to the
+     * panel and not behind it, so nothing depends on which of the two is
+     * drawn in front. They hang on the panel, which is what moves them with
+     * it when it is grabbed.
+     *
+     * Each state has boxes of its own, because a box keeps the colour it is
+     * made with: the SDK builds a mesh again when its Mesh component
+     * changes, and not when its material does.
+     */
+    private fun createFrames(slot: MonitorSlot, panel: Entity) {
+        val frames = mapOf(
+            FrameState.LIVE to createBars(panel, FRAME_LIVE),
+            FrameState.PAUSED to createBars(panel, FRAME_PAUSED),
+        )
+        slot.frames = frames
+        step(
+            "${slot.name}: frames created hidden " +
+                frames.entries.joinToString(" ") { (state, bars) -> "${state.label}=${bars.joinToString(",") { it.id.toString() }}" },
+        )
+    }
+
+    /** Top, bottom, left and right, in that order. */
+    private fun createBars(panel: Entity, argb: Int): List<Entity> = List(4) {
+        Entity.create(
+            Mesh(Uri.parse("mesh://box")),
+            // A box of one metre each way, which its scale turns into a bar.
+            Box(Vector3(-0.5f), Vector3(0.5f)),
+            Material().apply {
+                baseColor = Color4(
+                    red = (argb shr 16 and 0xFF) / 255f,
+                    green = (argb shr 8 and 0xFF) / 255f,
+                    blue = (argb and 0xFF) / 255f,
+                    alpha = 1f,
+                )
+                // The colour is to be the same from every side and in every light.
+                unlit = true
+            },
+            Transform(Pose(Vector3(0f))),
+            Scale(Vector3(0.001f)),
+            TransformParent(panel),
+            // The ray of a hand that meets a bar goes on to what is behind it.
+            Hittable(MeshCollision.NoCollision),
+            Visible(false),
+        )
+    }
+
+    /**
+     * Shows a frame around every screen of the PC that has the input: the
+     * bright one while the mouse and the keyboard go to that PC, the dim one
+     * while they do not. Called whenever any of that may have changed.
+     */
+    private fun syncFrames() {
+        if (!sceneReady) return
+        for (slot in slots) {
+            val pc = slot.pc
+            val wanted = when {
+                pc == null || !QuestSettings.frameOn || !isInputTarget(pc) -> FrameState.OFF
+                inputOn -> FrameState.LIVE
+                else -> FrameState.PAUSED
+            }
+            guarded("${slot.name} frame") {
+                if (wanted != FrameState.OFF) layOutFrames(slot)
+                if (wanted != slot.frameState) showFrame(slot, wanted)
+            }
+        }
+    }
+
+    /** Puts the bars around the panel of [slot], when its size or the width of the bars changed. */
+    private fun layOutFrames(slot: MonitorSlot) {
+        val width = QuestSettings.panelWidthM
+        val height = width * slot.aspect
+        val bar = QuestSettings.frameMm / 1000f
+        val laidOut = "${width}x$height bar=$bar"
+        if (laidOut == slot.frameLaidOut) return
+        // The middle of the panel is its origin. Its x axis runs along its
+        // width and its y axis along its height.
+        val x = width / 2 + bar / 2
+        val y = height / 2 + bar / 2
+        // The top and the bottom bar reach over the corners.
+        val across = Vector3(width + 2 * bar, bar, FRAME_DEPTH_M)
+        val upright = Vector3(bar, height, FRAME_DEPTH_M)
+        for (bars in slot.frames.values) {
+            if (bars.size != 4) continue
+            bars[0].setComponents(Transform(Pose(Vector3(0f, y, 0f))), Scale(across))
+            bars[1].setComponents(Transform(Pose(Vector3(0f, -y, 0f))), Scale(across))
+            bars[2].setComponents(Transform(Pose(Vector3(-x, 0f, 0f))), Scale(upright))
+            bars[3].setComponents(Transform(Pose(Vector3(x, 0f, 0f))), Scale(upright))
+        }
+        slot.frameLaidOut = laidOut
+        step("${slot.name}: frame laid out panel_m=${width}x$height bar_mm=${QuestSettings.frameMm}")
+    }
+
+    private fun showFrame(slot: MonitorSlot, state: FrameState) {
+        val before = slot.frameState
+        slot.frameState = state
+        for ((of, bars) in slot.frames) {
+            for (bar in bars) bar.setComponent(Visible(of == state))
+        }
+        step("${slot.name}: frame ${state.label} was=${before.label} pc=${slot.pc?.number} made=${slot.frames.isNotEmpty()}")
+        logFrame(slot, "shown")
+    }
+
+    /**
+     * Logs how far the top bar of the frame is from the middle of its panel,
+     * next to how far it should be. The two agree while the bars follow the
+     * panel they hang on, which a test cannot see in any other line.
+     */
+    private fun logFrame(slot: MonitorSlot, reason: String) {
+        val bars = slot.frames[slot.frameState] ?: return
+        val panel = slot.entity ?: return
+        guarded("${slot.name} frame check") {
+            val middle = getAbsoluteTransform(panel).t
+            val top = getAbsoluteTransform(bars[0]).t
+            val dx = top.x - middle.x
+            val dy = top.y - middle.y
+            val dz = top.z - middle.z
+            val expected = QuestSettings.panelWidthM * slot.aspect / 2 + QuestSettings.frameMm / 2000f
+            step(
+                String.format(
+                    Locale.ROOT,
+                    "%s: frame %s top_bar_from_middle_m=%.3f expected_m=%.3f reason=\"%s\"",
+                    slot.name,
+                    slot.frameState.label,
+                    sqrt(dx * dx + dy * dy + dz * dz),
+                    expected,
+                    reason,
+                ),
+            )
+        }
+    }
+
     // --- The monitor panels ------------------------------------------------
 
     /** Indexes of the monitors of [pc] that are to be shown. */
@@ -456,6 +632,7 @@ class ImmersiveActivity : AppSystemActivity(), SettingsHost {
                 if (slotOf(pc, monitor) == null) openSlot(pc, monitor, reason)
             }
         }
+        syncFrames()
     }
 
     /** Returns false when every panel is in use. */
@@ -942,6 +1119,7 @@ class ImmersiveActivity : AppSystemActivity(), SettingsHost {
                         "captured=$pointerCaptured pending=$capturePending activityFocus=${hasWindowFocus()} " +
                         "controlFocus=${controls?.hasWindowFocus()} settingsFocus=${settings?.hasWindowFocus()} " +
                         "pcs=${Pcs.list.size} panels=[$panels] " +
+                        "frames=[${slots.filter { it.pc != null }.joinToString(" ") { "${it.name}:${it.frameState.label}" }}] " +
                         "sound=${QuestSettings.soundOn} sound_pc=${QuestSettings.soundPc} " +
                         "cap_moves=$capturedMoves forwarded_moves=$forwardedMoves uncap_moves=$uncapturedMoves " +
                         "keys_window=$keysWindow keys_panel=$keysPanel dropped_log_lines=${RemoteLog.droppedLines.get()}",
@@ -952,6 +1130,7 @@ class ImmersiveActivity : AppSystemActivity(), SettingsHost {
     }
 
     private fun render() {
+        syncFrames()
         if (settingsShown) settings?.refresh()
         val panel = controls ?: return
         val text = StringBuilder()
@@ -1043,6 +1222,7 @@ class ImmersiveActivity : AppSystemActivity(), SettingsHost {
         KeyForwarder.capturing = true
         RemoteLog.log("CAPTURE", "input on pc=${Pcs.active?.number} by=\"$by\"")
         requestCapture(by)
+        syncFrames()
     }
 
     private fun requestCapture(by: String) {
@@ -1080,6 +1260,7 @@ class ImmersiveActivity : AppSystemActivity(), SettingsHost {
         RemoteLog.log("CAPTURE", "input off reason=\"$reason\" captured=$pointerCaptured")
         lastEvent = "input off: $reason"
         if (pointerCaptured) guarded("capture release") { captureTarget().releasePointerCapture() }
+        syncFrames()
     }
 
     /** A refused capture has no callback, so its absence is logged after a while. */
@@ -1402,6 +1583,15 @@ class ImmersiveActivity : AppSystemActivity(), SettingsHost {
 
         /** A panel that moved by less than this, in metres or in parts of a turn, did not move. */
         const val PLACE_TOLERANCE = 0.005f
+
+        /** The frame while the mouse and the keyboard go to the PC: the accent colour of the settings. */
+        const val FRAME_LIVE = 0xFF378ADD.toInt()
+
+        /** The frame of the PC that has the input while the input is off. */
+        const val FRAME_PAUSED = 0xFF6B7482.toInt()
+
+        /** How thick a bar of the frame is from front to back. */
+        const val FRAME_DEPTH_M = 0.004f
 
         // The user sits at the origin and looks along +z. Heights are from the floor.
         // Each call makes a pose of its own, because a pose can be changed in place.

@@ -88,6 +88,12 @@ object QuestSettings {
 
     var settingsOpen by BooleanSetting("settings_open", true)
 
+    /** Whether the screens of the PC that has the input stand in a frame. */
+    var frameOn by BooleanSetting("frame_on", true)
+
+    /** Width of the bars of that frame in millimetres. */
+    var frameMm by IntSetting("frame_mm", 6)
+
     // --- Input -------------------------------------------------------------
 
     /** False while no PC is to get the mouse and the keyboard at all. */
