@@ -4,7 +4,7 @@ The client for the Quest 3, built with [Meta Spatial SDK](https://developers.met
 
 **Versions 0.1.0 to 0.1.2 were run on a Quest 3**, on 2026-11-25. In v0.1.2 two monitor panels, the mouse, the keyboard, the moving of panels and the sound of the PC work. What the tests showed is in the [brief](../../docs/spatial-client-brief.md#what-the-tests-of-the-client-showed).
 
-**Version 0.1.8 was run on a Quest 3**, on 2026-12-05. It puts a frame around the screens of the PC that has the input. The frame is made of plain objects of the scene, the first in this client that are not panels, and it works: it shows, and it changes with the input. Around a monitor that is not 16:9 it stands off the screen at the top and the bottom, which is a fault of the panel and not of the frame. [The test](#the-test-of-v018) is at the end.
+**Version 0.1.8 was run on a Quest 3**, on 2026-12-05. It puts a frame around the screens of the PC that has the input. The frame is made of plain objects of the scene, the first in this client that are not panels, and it works: it shows, and it changes with the input. The first build showed that a monitor that is not 16:9 stood in a 16:9 panel, its picture stretched. The second build gives the panel the shape of its monitor, and that works too. [The test](#the-test-of-v018) is at the end.
 
 **Version 0.1.7 was run on a Quest 3**, on 2026-11-26. It was meant to show how Android treats the restricted settings of the app, which decides whether the key service can be turned on. The headset refuses that question, so the row for it shows an error. Everything else is as in v0.1.6.
 
@@ -23,7 +23,7 @@ The app is an immersive app with passthrough: the room stays visible, and panels
 - **The control panel** shows the state of the connections, of the monitor panels and of the input as text, and has the button that opens and closes the settings.
 - **The settings panel** is where everything is changed. It is described below.
 
-A monitor panel is meant to take the proportions of its monitor, and does not: every one of them is 16:9, as [the test of v0.1.8](#what-it-showed) found. Every panel can be grabbed and moved with a controller or a hand, and the app keeps the place it was moved to.
+A monitor panel is meant to take the proportions of its monitor. Up to the first build of v0.1.8 it did not, and every one of them was 16:9, as [the test of v0.1.8](#what-it-showed) found. The [second build](#the-second-build) reshapes the panel, and on the headset the screen of 1680×1050 then had its own shape. Every panel can be grabbed and moved with a controller or a hand, and the app keeps the place it was moved to.
 
 On its very first start the app joins the PC named by `quest.default.pc` in `android/local.properties`, so that a test needs no typing. After that it remembers the joined PCs like the phone app does.
 
@@ -114,7 +114,7 @@ The headset is not connected by cable, so the logs sent to the receiver are the 
 | Tag | Meaning |
 |---|---|
 | `SESSION` | Carries `client=quest` and the version of Spatial SDK, which tells its sessions from those of the phone app |
-| `QUEST` | A step of the start-up and of the panels, in order: `registerFeatures`, `onCreate before the SDK`, `onCreate after the SDK`, `asset loader set up`, `settings` with every stored value, `registerPanels`, `onSceneReady`, and `created hidden` for each monitor panel and for the settings panel. For a monitor panel, named `panel1` to `panel6`: `settings asked`, `surface received`, `opened` with the PC and the monitor, `picture` with the size the decoder reported, `resized`, `stream asked again` when the frame rate or bit rate changed, `closed`. `pc=N lists` when a PC named its monitors. `setting` for every change made in the settings panel, `settings opened` and `closed`, `panel moved` with the new place, `layout reset`. For the frame of a monitor panel: `frames created hidden` with the numbers of its objects, `frame laid out` with the size of the panel and the width of the bars, `frame live`, `frame paused` or `frame off` with what it was before, and after each of the first two and after every move of the panel a line with `top_bar_from_middle_m` and `expected_m`, which agree while the bars follow the panel |
+| `QUEST` | A step of the start-up and of the panels, in order: `registerFeatures`, `onCreate before the SDK`, `onCreate after the SDK`, `asset loader set up`, `settings` with every stored value, `registerPanels`, `onSceneReady`, and `created hidden` for each monitor panel and for the settings panel. For a monitor panel, named `panel1` to `panel6`: `settings asked`, `surface received`, `opened` with the PC and the monitor, `picture` with the size the decoder reported and, as `coded=`, the size of what it writes to the surface, `reshaped` with the shape the panel had and the one it has now, `shape kept` when it had the right one, `not reshaped` with the reason, `stream asked again` when the frame rate or bit rate changed, `closed`. `pc=N lists` when a PC named its monitors. `setting` for every change made in the settings panel, `settings opened` and `closed`, `panel moved` with the new place, `layout reset`. For the frame of a monitor panel: `frames created hidden` with the numbers of its objects, `frame laid out` with the size of the panel and the width of the bars, `frame live`, `frame paused` or `frame off` with what it was before, and after each of the first two and after every move of the panel a line with `top_bar_from_middle_m` and `expected_m`, which agree while the bars follow the panel |
 | `STATE` | Every five seconds: input, whether it is switched on for a PC and for which, capture, focus of the window and of the two panels, every monitor panel in use with its PC, its monitor, the state of its stream and its count of pictures, the state of the frame of each of them, the sound, the counters of movement with and without capture, and how many keys arrived through the window and through a panel |
 | `CAPTURE` | `input on` with the PC and what turned it on, `request` with the focus at that moment, `deferred` when the window has no focus yet, `state=on` or `state=off`, `not granted` when no answer came within a second, `input off` with the reason |
 | `CAP`, `UNCAP`, `KEY` | As in the phone app, with `route=` or `via=` saying whether the event came through the `window` of the activity or through the `control` or the `settings` panel. Of uncaptured movement every twentieth event is logged. `forwarded=true` on an `UNCAP` line marks an event that was sent to the PC without capture |
@@ -145,7 +145,25 @@ Run on 2026-12-05 with two PCs, one of them with monitors of 1920×1080 and 1680
 
 The gap is the panel's, not the frame's. The frame was laid out for a panel of 1.6 × 1.0 m, which is the shape of that monitor, and the panel is 1.6 × 0.9 m, the shape every panel is made with. The client asks for the other shape by setting `PanelDimensions`, and in SDK 0.15.0 that component is read only when the panel is made: `PanelDimensionsSystem` stores the size, and nothing but the constructor of `PanelSceneObject` looks it up. Since v0.1.4, which makes every panel at the start, a monitor that is not 16:9 has therefore been shown in a 16:9 panel, its picture stretched sideways by about a ninth. The frame only made that visible.
 
-The SDK has a call for an existing panel, `PanelSceneObject.reshape`, which builds the shape anew and keeps the surface. It is not used yet.
+The SDK has a call for an existing panel, `PanelSceneObject.reshape`, which builds the shape anew and keeps the surface.
+
+### The second build
+
+A second build of v0.1.8, of 2026-12-05 23:38, uses that call. A panel is reshaped when its monitor is switched on, when the decoder reports other proportions, and when the width of the panels is changed in the settings.
+
+**It was run on a Quest 3** the same evening, and the first two of the points below are answered:
+
+- The user: the screen of 1680×1050 now fills the gaps, and the frame touches it.
+- The log has `reshaped from_m=1.6x0.90000004 to_m=1.6x1.0` for that panel and `shape kept` for the two of 1920×1080. No panel got a new surface, and the stream of the reshaped one went on.
+- The decoder writes more than the picture: `coded=1920x1088` for 1920×1080, and `coded=1680x1056` for 1680×1050. That is eight and six rows of padding, which fits the small black bar under every screen. Whether the panel shows exactly those rows was not tried.
+- No panel was moved in this run either, so point 3 is still open. Changing the width of the panels in the settings was not tried.
+
+What there was to look at:
+
+1. **Does the screen of 1680×1050 have its shape?** It should be taller than before, 1.0 m at a width of 1.6 m, its picture no longer stretched, and the frame should touch it all round. The log has `reshaped from_m=1.6x0.9… to_m=1.6x1.0` for that panel, read back from the panel after the call, and `shape kept` for a panel that had the right shape already.
+2. **Does the picture go on?** The reshape is meant to keep the surface. A new one would show as a second `surface received` for that panel, followed by a stream that starts again.
+3. **Is the panel still grabbed and moved as before**, and does the frame follow it? This is step 3 of the first run, which is still open.
+4. **The small black bar under every screen.** The `picture size` line now also carries `coded=`, the size of what the decoder writes to the surface. If that is 1920×1088 for a picture of 1920×1080, the bar is the padding of the codec, eight rows the panel shows because nothing crops them. This build only reports it. The SDK has `PanelSceneObject.setCrop` for a panel, which is not used.
 
 ## The next test
 

@@ -24,7 +24,9 @@ import com.meta.spatial.core.Vector2
 import com.meta.spatial.core.Vector3
 import com.meta.spatial.okhttp3.OkHttpAssetFetcher
 import com.meta.spatial.runtime.NetworkedAssetLoader
+import com.meta.spatial.runtime.PanelSceneObject
 import com.meta.spatial.runtime.ReferenceSpace
+import com.meta.spatial.runtime.SceneObject
 import com.meta.spatial.runtime.SessionState
 import com.meta.spatial.toolkit.AppSystemActivity
 import com.meta.spatial.toolkit.Box
@@ -42,6 +44,7 @@ import com.meta.spatial.toolkit.PanelRegistration
 import com.meta.spatial.toolkit.PixelDisplayOptions
 import com.meta.spatial.toolkit.QuadShapeOptions
 import com.meta.spatial.toolkit.Scale
+import com.meta.spatial.toolkit.SceneObjectSystem
 import com.meta.spatial.toolkit.Transform
 import com.meta.spatial.toolkit.TransformParent
 import com.meta.spatial.toolkit.UIPanelSettings
@@ -663,9 +666,8 @@ class ImmersiveActivity : AppSystemActivity(), SettingsHost {
         )
         guarded("${slot.name} show") {
             val entity = slot.entity ?: throw IllegalStateException("the panel was never made")
-            val width = QuestSettings.panelWidthM
-            entity.setComponent(PanelDimensions(Vector2(width, width * slot.aspect)))
             showPanel(slot.place, entity, startPose(slot))
+            shapePanel(slot, "opened")
         }
         // The surface of a panel stays the same while it is hidden. A panel
         // that has none yet starts its stream when the surface arrives.
@@ -697,7 +699,13 @@ class ImmersiveActivity : AppSystemActivity(), SettingsHost {
     private fun onPictureSize(slot: MonitorSlot, link: VideoLink) {
         if (slot.link !== link || link.width <= 0 || link.height <= 0) return
         val aspect = link.height.toFloat() / link.width
-        step("${slot.name}: picture size=${link.width}x${link.height} decoder_monitor=${link.shownMonitor + 1}")
+        // The coded size is what the decoder writes to the surface: the
+        // picture and the padding of the codec. Where the two differ, the
+        // panel shows the padding unless something crops it.
+        step(
+            "${slot.name}: picture size=${link.width}x${link.height} coded=${link.codedWidth}x${link.codedHeight} " +
+                "decoder_monitor=${link.shownMonitor + 1}",
+        )
         // Only on a real change: if resizing makes the SDK hand out a new
         // surface, the stream starts again and reports its size once more.
         if (abs(aspect - slot.aspect) < 0.001f) return
@@ -707,12 +715,60 @@ class ImmersiveActivity : AppSystemActivity(), SettingsHost {
 
     private fun resizePanel(slot: MonitorSlot) {
         if (slot.pc == null) return
+        guarded("${slot.name} resize") { shapePanel(slot, "resized") }
+    }
+
+    /**
+     * Gives the panel of [slot] the shape of its monitor.
+     *
+     * Setting PanelDimensions does not do that by itself. The SDK reads that
+     * component when it makes a panel, and these panels are made once, at
+     * the start, all in the shape of a 16:9 monitor, which is how a monitor
+     * of other proportions came to be shown stretched up to v0.1.8. The
+     * panel that exists is reshaped instead: the SDK builds its shape anew
+     * around the same surface, so the stream goes on.
+     */
+    private fun shapePanel(slot: MonitorSlot, reason: String) {
         val entity = slot.entity ?: return
         val width = QuestSettings.panelWidthM
-        guarded("${slot.name} resize") {
-            entity.setComponent(PanelDimensions(Vector2(width, width * slot.aspect)))
-            step("${slot.name}: resized to_m=${width}x${width * slot.aspect}")
+        // For a panel the SDK makes again, which does read it.
+        entity.setComponent(PanelDimensions(Vector2(width, width * slot.aspect)))
+        val pending = systemManager.findSystem<SceneObjectSystem>().getSceneObject(entity)
+        if (pending == null) {
+            step("${slot.name}: no object of the scene to reshape reason=\"$reason\"")
+            return
         }
+        // The object is there once the SDK has made the panel. It is worked
+        // on the main thread, like everything else of the scene in this app.
+        pending.thenAccept { made -> handler.post { guarded("${slot.name} reshape") { reshape(slot, made, reason) } } }
+    }
+
+    private fun reshape(slot: MonitorSlot, made: SceneObject, reason: String) {
+        // The monitor may have been switched off in the meantime.
+        if (slot.pc == null) return
+        val panel = made as? PanelSceneObject
+        if (panel == null) {
+            step("${slot.name}: not reshaped, its object is a ${made.javaClass.simpleName} reason=\"$reason\"")
+            return
+        }
+        val width = QuestSettings.panelWidthM
+        val height = width * slot.aspect
+        val shape = panel.panelShapeConfig
+        if (shape == null) {
+            step("${slot.name}: not reshaped, the panel has no shape yet reason=\"$reason\"")
+            return
+        }
+        val before = "${shape.width}x${shape.height}"
+        if (abs(shape.width - width) < SHAPE_TOLERANCE_M && abs(shape.height - height) < SHAPE_TOLERANCE_M) {
+            step("${slot.name}: shape kept size_m=$before reason=\"$reason\"")
+            return
+        }
+        shape.width = width
+        shape.height = height
+        panel.reshape(shape)
+        // Read back, so that the log says what the panel has and not what was asked.
+        val after = panel.panelShapeConfig
+        step("${slot.name}: reshaped from_m=$before to_m=${after?.width}x${after?.height} reason=\"$reason\"")
     }
 
     /**
@@ -1583,6 +1639,9 @@ class ImmersiveActivity : AppSystemActivity(), SettingsHost {
 
         /** A panel that moved by less than this, in metres or in parts of a turn, did not move. */
         const val PLACE_TOLERANCE = 0.005f
+
+        /** A panel whose width and height are within this of what is wanted has the right shape. */
+        const val SHAPE_TOLERANCE_M = 0.0005f
 
         /** The frame while the mouse and the keyboard go to the PC: the accent colour of the settings. */
         const val FRAME_LIVE = 0xFF378ADD.toInt()

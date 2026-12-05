@@ -76,6 +76,19 @@ class VideoLink(private val label: String, private val endpoint: RemoteLog.Endpo
     var height = 0
         private set
 
+    /**
+     * Size of what the decoder writes to the surface, which is the picture
+     * and the rows and columns the codec pads it with. Zero until the decoder
+     * reports it.
+     */
+    @Volatile
+    var codedWidth = 0
+        private set
+
+    @Volatile
+    var codedHeight = 0
+        private set
+
     /** The monitors of the PC, empty until the PC has listed them. */
     @Volatile
     var monitors: List<Monitor> = emptyList()
@@ -185,6 +198,8 @@ class VideoLink(private val label: String, private val endpoint: RemoteLog.Endpo
                 socket = null
                 width = 0
                 height = 0
+                codedWidth = 0
+                codedHeight = 0
             }
             if (streamed) RemoteLog.log("VIDEO", "ended $label reason=\"${lastError ?: "requested"}\"")
 
@@ -388,6 +403,8 @@ class VideoLink(private val label: String, private val endpoint: RemoteLog.Endpo
             } else {
                 format.getInteger(MediaFormat.KEY_HEIGHT)
             }
+            codedWidth = format.getInteger(MediaFormat.KEY_WIDTH)
+            codedHeight = format.getInteger(MediaFormat.KEY_HEIGHT)
             width = pictureWidth
             height = pictureHeight
             mainThread.post { onSizeChanged?.invoke() }
