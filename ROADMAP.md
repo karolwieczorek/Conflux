@@ -2,7 +2,7 @@
 
 The goal of the project is described in [README.md](README.md).
 
-The work reaches the headset by way of an Android phone. Stages 1 to 4 build input and image between a phone and one PC, where each step is quick to try. Stage 5 adds more PCs and switching between them, still on the phone. Stage 6 brings all of that to the Quest 3, and stages 7 and 8 turn it into the work environment.
+The work reaches the headset by way of an Android phone. Stages 1 to 4 build input and image between a phone and one PC, where each step is quick to try. Stage 5 adds more PCs and switching between them, still on the phone. Stage 6 brings all of that to the Quest 3, and stages 7 and 8 turn it into the work environment. Stage 9 protects the connections and stands apart from that order.
 
 In stage 1 the PC only receives logs. Controlling the Windows desktop starts in stage 2.
 
@@ -58,7 +58,7 @@ What is known about the way, from documentation and from how other programs do i
 - Only the system account reaches the secure desktop. A service that runs as the system starts a process in the session of the user, and a thread of that process attaches itself to whichever desktop takes the input at the moment.
 - Windows Graphics Capture, which the receiver uses, does not capture the secure desktop. Desktop Duplication does, from such a process.
 - Input is sent from a thread attached to the secure desktop.
-- A receiver that can answer the prompt lets whoever reaches its port take over the PC. The connections have no authentication today, so that has to come first, before such a receiver listens on a network.
+- A receiver that can answer the prompt lets whoever reaches its port take over the PC. The connections have no authentication today, so that has to come first, before such a receiver listens on a network. It is planned as stage 9.
 
 This stage does not cover image streaming, a physical keyboard, the Quest or ALVR integration.
 
@@ -199,13 +199,55 @@ The connections, the routing of input and the switch itself come from stage 5. T
 
 For measurements, here and in stage 5, we assume about 30–60 FPS for the desktop stream of the active computer and about 1 FPS for preview streams. For previews we will also test a lower resolution.
 
+## 9. Protected connections
+
+**Goal:** only devices the user paired can connect to a receiver, and everything between them travels encrypted.
+
+Today the receiver takes every connection that reaches its port, and nothing is encrypted. The keys sent can spell a password, the image can show one, and whoever connects controls the PC. In the local network that reaches everyone in the network. To a PC elsewhere the connection runs through Tailscale, which encrypts it but does not tell the receiver which device is allowed.
+
+The number of this stage is not its place in the order. It can be done at any time, and it has to be done before the receiver answers the UAC prompt, the open item of stage 2, because such a receiver hands the whole PC to whoever reaches it.
+
+This is a plan. Nothing of it is built or tried.
+
+Choosing:
+
+- [ ] Take TLS 1.3 for every connection, and write no cryptography of our own: a TLS library in the receiver, and the TLS that Android brings in the apps.
+- [ ] Check that both build and connect: the library in the receiver with the Rust toolchain used here on Windows, and TLS 1.3 from the phone and from the Quest. The phone app allows Android 8, which has no TLS 1.3, so its lowest Android version goes up or it is settled what an older phone gets.
+- [ ] Decide how pairing proves both ends to each other. Either a code that the receiver shows and the user types into the app, or the same code shown on both for the user to compare. The first needs a way to check a short code that an eavesdropper cannot use to guess it.
+- [ ] Decide whether any connection may stay unprotected, for example the question for the version of the receiver, which the app asks before it knows the receiver. The aim is none.
+
+Building:
+
+- [ ] Give the receiver a key of its own, made on its first start and kept, and every app one of its own, kept in the key store of Android.
+- [ ] Pair a device once. Afterwards the receiver and the device know each other by their keys and connect without a question.
+- [ ] Refuse every connection from a device that is not paired, for all five kinds of connection: input, image, sound, the question for the version, and logs.
+- [ ] Put all five inside TLS. In the apps every connection is opened in the shared module, in five places, and in the receiver all arrive in one, so the change has few places to go.
+- [ ] List the paired devices in the window of the receiver and let one be removed there. Let the app forget a receiver.
+- [ ] Prefer the key exchange that resists a quantum computer, X25519 together with ML-KEM, where both ends have it, and fall back to X25519 where they do not. Show in the app and in the receiver which one a connection got.
+- [ ] Say plainly, on both sides, when a connection is refused and why: not paired, or a version too old.
+- [ ] Never log a key or a pairing code.
+
+Measuring:
+
+- [ ] Measure the time to open a connection in the local network and through Tailscale. A change of the monitor opens a new one, so that is where the user would feel it.
+- [ ] Measure the round trip of input and the pictures per second against the unprotected ones.
+- [ ] Record the traffic and check that it shows no key and no picture.
+
+**Done when:** a device that was not paired cannot connect, recorded traffic shows nothing readable, pairing a new device takes one code, and working is not noticeably slower than before.
+
+Every protocol changes, so an older app and an older receiver no longer work with the new ones. By [docs/versioning.md](docs/versioning.md) this is the step to v0.2.0 for the receiver, the phone app and the Quest client together.
+
+What is known, from documentation and with nothing tried: rustls, a TLS library for Rust, has the exchange with ML-KEM and can prefer it. Whether the TLS of Android offers it on Android 14 and 15 could not be confirmed, so the first version most likely ends with X25519 from the apps, encrypted and safe today and not proof against a quantum computer. The exchange with ML-KEM protects recorded traffic from being decrypted years later. What is missing here first is any protection at all.
+
+This stage does not protect against someone who already controls the PC, the phone or the headset, and it does not cover the UAC prompt, which stays with stage 2.
+
 ## Open decisions
 
 - The capture method, encoder, codec and transport of the image. Stage 4 decides.
 - The role of ALVR in the Quest client. Stage 6 decides.
 - Whether input in the headset comes from devices connected to the Quest or stays with the phone as a bridge. Stage 6 decides.
 - How a connection to the chosen PC is set up, beyond typing its address by hand.
-- How the connections are protected. Today nothing is encrypted and the receiver does not ask who connects, while the keys sent can spell a password and the image can show one. Both are needed: only devices the user paired may connect, and input, image, sound and logs travel encrypted. This has to be in place before the receiver can answer the UAC prompt.
+- How a device is paired with a receiver, and whether any connection may stay unprotected. Stage 9 decides.
 - The action that switches the active PC. Stage 5 decides it for the phone.
 - How the layout of the monitors behaves when the active PC changes in VR.
 - How a passive PC is kept ready for a switch. Stage 5 decides.
