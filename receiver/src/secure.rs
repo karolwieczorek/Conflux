@@ -8,6 +8,7 @@
 use std::io::{self, Read, Write};
 use std::net::{Shutdown, TcpStream};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use rustls::crypto::{CryptoProvider, verify_tls13_signature};
@@ -233,7 +234,28 @@ struct Link {
     id: u64,
     device: Fingerprint,
     socket: TcpStream,
+    cut: Cut,
 }
+
+/// Says whether the receiver ended a connection. The gate sets it, and the
+/// thread that serves the connection reads it before it uses anything the
+/// device sent: Windows can still hand over what arrives after a connection
+/// was shut down under a thread that waits on it.
+#[derive(Clone, Default)]
+pub struct Cut(Arc<AtomicBool>);
+
+impl Cut {
+    pub fn is_set(&self) -> bool {
+        self.0.load(Ordering::SeqCst)
+    }
+
+    fn set(&self) {
+        self.0.store(true, Ordering::SeqCst);
+    }
+}
+
+/// What ends a connection that the receiver cut, in words for the log.
+pub const ENDED_BY_RECEIVER: &str = "the receiver ended the connection";
 
 /// Who is let in, and who is in.
 pub struct Gate {
@@ -254,35 +276,43 @@ impl Gate {
     }
 
     /// Records the connection of a paired device. The number it returns ends
-    /// the record with [Gate::unlink].
-    pub fn link(&mut self, device: Fingerprint, socket: TcpStream) -> u64 {
+    /// the record with [`Gate::unlink`], and the other value says when the
+    /// receiver has ended the connection.
+    pub fn link(&mut self, device: Fingerprint, socket: TcpStream) -> (u64, Cut) {
         self.next_link += 1;
+        let cut = Cut::default();
         self.links.push(Link {
             id: self.next_link,
             device,
             socket,
+            cut: cut.clone(),
         });
-        self.next_link
+        (self.next_link, cut)
     }
 
     pub fn unlink(&mut self, id: u64) {
         self.links.retain(|link| link.id != id);
     }
 
+    /// How many connections of a device are open and not ended by the receiver.
     pub fn links_of(&self, device: &Fingerprint) -> usize {
         self.links
             .iter()
-            .filter(|link| &link.device == device)
+            .filter(|link| &link.device == device && !link.cut.is_set())
             .count()
     }
 
     /// Closes every open connection of a device at once, and says how many.
-    /// The threads that serve them end by themselves when their next read or
-    /// write fails.
+    /// From that moment nothing the device sends is used and nothing is sent
+    /// to it. The threads that serve the connections end by themselves, when
+    /// they next look at their [`Cut`].
     pub fn close_links(&mut self, device: &Fingerprint) -> usize {
         let mut closed = 0;
         for link in &self.links {
-            if &link.device == device {
+            if &link.device == device && !link.cut.is_set() {
+                // The mark comes first, so that whatever still arrives
+                // finds it set.
+                link.cut.set();
                 let _ = link.socket.shutdown(Shutdown::Both);
                 closed += 1;
             }

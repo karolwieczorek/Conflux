@@ -3,7 +3,7 @@
 //! which lets in only the devices that are paired.
 
 use std::collections::VecDeque;
-use std::io::{BufRead, BufReader, Cursor, Read, Write};
+use std::io::{BufRead, BufReader, Cursor, ErrorKind, Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread;
@@ -14,7 +14,7 @@ use rustls::ServerConfig;
 
 use crate::audio;
 use crate::input::{self, Message};
-use crate::secure::{self, Gate, Stream};
+use crate::secure::{self, Cut, Gate, Stream};
 use crate::trust::{Attempt, Fingerprint, Standing};
 use crate::video;
 
@@ -27,6 +27,9 @@ const FIRST_BYTES_TIMEOUT: Duration = Duration::from_secs(5);
 
 /// How often the pairings are looked at for one whose week is over.
 const WATCH_INTERVAL: Duration = Duration::from_secs(1);
+
+/// How long a log connection waits for a line before it looks up.
+const LOG_WAIT: Duration = Duration::from_secs(1);
 
 /// The version of this receiver, without the `v` it is written with.
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -469,8 +472,17 @@ fn handle_client(tcp: TcpStream, hub: &Mutex<Hub>, gate: &Mutex<Gate>, config: &
     let _ = tcp.set_nodelay(true);
     let _ = tcp.set_read_timeout(Some(FIRST_BYTES_TIMEOUT));
     let _ = tcp.set_write_timeout(Some(FIRST_BYTES_TIMEOUT));
-    // A second handle on the connection, to close it from outside.
-    let socket = tcp.try_clone();
+    // A second handle on the connection, to close it from outside. Without
+    // it the connection could not be ended, so it is not taken.
+    let socket = match tcp.try_clone() {
+        Ok(socket) => socket,
+        Err(error) => {
+            lock(hub).note(&format!(
+                "a connection from {peer} failed to start: {error}"
+            ));
+            return;
+        }
+    };
 
     let mut stream = match secure::accept(config, tcp) {
         Ok(stream) => stream,
@@ -539,23 +551,22 @@ fn handle_client(tcp: TcpStream, hub: &Mutex<Hub>, gate: &Mutex<Gate>, config: &
     } else {
         let _ = stream.sock.set_read_timeout(None);
         let _ = stream.sock.set_write_timeout(None);
-        let link = socket
-            .ok()
-            .map(|socket| lock_gate(gate).link(device, socket));
+        let (link, cut) = lock_gate(gate).link(device, socket);
         if first == input::MAGIC {
-            input::run(&mut stream, &peer, hub);
+            input::run(&mut stream, &peer, hub, &cut);
         } else if first == video::MAGIC {
-            video::run(&mut stream, &peer, hub);
+            video::run(&mut stream, &peer, hub, &cut);
         } else if first == audio::MAGIC {
-            audio::run(&mut stream, &peer, hub);
+            audio::run(&mut stream, &peer, hub, &cut);
         } else if first == INFO_MAGIC {
             answer_info(&mut stream);
         } else {
-            receive_logs(Cursor::new(first).chain(&mut stream), &peer, hub);
+            // A log connection only waits for lines, so it looks up now
+            // and then whether the receiver has ended it.
+            let _ = stream.sock.set_read_timeout(Some(LOG_WAIT));
+            receive_logs(Cursor::new(first).chain(&mut stream), &peer, hub, &cut);
         }
-        if let Some(link) = link {
-            lock_gate(gate).unlink(link);
-        }
+        lock_gate(gate).unlink(link);
     }
     secure::finish(&mut stream);
 }
@@ -633,17 +644,30 @@ pub fn info_line() -> String {
     )
 }
 
-fn receive_logs(source: impl Read, peer: &str, hub: &Mutex<Hub>) {
+/// Takes log lines until the connection ends. `cut` says whether the receiver
+/// ended it. It is looked at whenever the wait for a line runs out, and
+/// before a line is taken.
+fn receive_logs(source: impl Read, peer: &str, hub: &Mutex<Hub>, cut: &Cut) {
     lock(hub).connected(peer);
 
     let mut reader = BufReader::new(source);
     let mut line = Vec::new();
     let reason = loop {
-        line.clear();
         match reader.read_until(b'\n', &mut line) {
             Ok(0) => break "the phone closed the connection".to_string(),
             Ok(_) => {}
+            // Nothing came for a while, which is no fault. What was read of
+            // a line so far stays in `line` for the next round.
+            Err(error) if matches!(error.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut) => {
+                if cut.is_set() {
+                    break secure::ENDED_BY_RECEIVER.to_string();
+                }
+                continue;
+            }
             Err(error) => break error.to_string(),
+        }
+        if cut.is_set() {
+            break secure::ENDED_BY_RECEIVER.to_string();
         }
         if line.last() == Some(&b'\n') {
             line.pop();
@@ -652,6 +676,7 @@ fn receive_logs(source: impl Read, peer: &str, hub: &Mutex<Hub>) {
             line.pop();
         }
         lock(hub).accept(&line);
+        line.clear();
     };
     lock(hub).disconnected(peer, &reason);
 }

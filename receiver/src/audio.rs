@@ -15,7 +15,7 @@ use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use cpal::{FromSample, Sample, SampleFormat, SizedSample};
 
 use crate::hub::{self, Hub};
-use crate::secure::Stream;
+use crate::secure::{self, Cut, Stream};
 
 /// The first bytes of a sound connection.
 pub const MAGIC: [u8; 4] = *b"CFXA";
@@ -177,7 +177,7 @@ fn write_error(writer: &mut impl Write, message: &str) {
 }
 
 /// Serves one sound connection until the client closes it or the capture ends.
-pub fn run(stream: &mut Stream, peer: &str, hub: &Mutex<Hub>) {
+pub fn run(stream: &mut Stream, peer: &str, hub: &Mutex<Hub>, cut: &Cut) {
     let mut version = [0u8; 1];
     match stream.read_exact(&mut version) {
         Ok(()) if version[0] == VERSION => {}
@@ -219,6 +219,10 @@ pub fn run(stream: &mut Stream, peer: &str, hub: &Mutex<Hub>) {
     let started = Instant::now();
     let mut sent_bytes = 0u64;
     let reason = loop {
+        // No sound goes to a device the receiver has cut off.
+        if cut.is_set() {
+            break secure::ENDED_BY_RECEIVER.to_string();
+        }
         let written = match packets.recv_timeout(KEEP_ALIVE_INTERVAL) {
             Ok(Packet::Samples(samples)) => {
                 sent_bytes += samples.len() as u64;

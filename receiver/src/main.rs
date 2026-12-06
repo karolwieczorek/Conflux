@@ -188,6 +188,35 @@ mod tests {
     }
 
     #[test]
+    fn starts_with_a_key_of_its_own_and_nobody_paired() {
+        let logs = trust::tests::scratch_dir("start-logs");
+        let data = trust::tests::scratch_dir("start-data");
+        let options = [
+            "--port",
+            "0",
+            "--dir",
+            logs.to_str().unwrap(),
+            "--data",
+            data.to_str().unwrap(),
+        ];
+        let receiver = start(args(&options)).ok().unwrap();
+        assert!(data.join("receiver-key.der").exists());
+        assert!(data.join("receiver-certificate.der").exists());
+        let first_key = hub::lock_gate(&receiver.gate).trust.fingerprint;
+        assert!(hub::lock_gate(&receiver.gate).trust.devices.is_empty());
+        let notes: Vec<String> = hub::lock(&receiver.hub)
+            .events
+            .iter()
+            .map(|event| event.message.clone())
+            .collect();
+        assert!(notes[1].starts_with("0 paired devices"), "{notes:?}");
+
+        // The next start finds the same key.
+        let again = start(args(&options)).ok().unwrap();
+        assert_eq!(hub::lock_gate(&again.gate).trust.fingerprint, first_key);
+    }
+
+    #[test]
     fn parses_arguments() {
         let defaults = parse_args(args(&[])).ok().unwrap();
         assert_eq!(defaults.port, DEFAULT_PORT);

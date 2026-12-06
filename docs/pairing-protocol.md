@@ -122,6 +122,7 @@ For the code `ABCDEFGH2345`, an app fingerprint of the bytes 0 to 31 and a recei
 - End a pairing a week after it was made, counted from the moment of pairing and not from the last connection. Close the open connections of the device at that moment.
 - Start a new week when a device that is paired pairs again.
 - Close the open connections of a device at once when the user removes it from the list.
+- Use nothing that still arrives over a connection after it was closed that way, and send nothing over it. On Windows a thread that waits for a connection can be handed what arrives after the connection was shut down under it, so every thread looks at a mark of its connection before it uses what it read.
 - Say in the window and in the log when a connection is refused, and why. Write the same refusal from the same address to the log once a minute at most.
 - Never write a code or a key to a log.
 

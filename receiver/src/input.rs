@@ -8,7 +8,7 @@ use std::time::Duration;
 
 use crate::hub::{self, Hub};
 use crate::keys::{self, WindowsKey};
-use crate::secure::{self, Stream};
+use crate::secure::{self, Cut, Stream};
 use crate::system_input::SystemInput;
 
 /// The first bytes of an input connection, which tell it apart from logs.
@@ -266,8 +266,9 @@ impl<I: Injector> Drop for Session<I> {
     }
 }
 
-/// Serves one input connection whose magic bytes have already been read.
-pub fn run(stream: &mut Stream, peer: &str, hub: &Mutex<Hub>) {
+/// Serves one input connection whose magic bytes have already been read,
+/// until it ends or the receiver cuts it.
+pub fn run(stream: &mut Stream, peer: &str, hub: &Mutex<Hub>, cut: &Cut) {
     let _ = stream.sock.set_read_timeout(Some(SILENCE_LIMIT));
     let mut reader = BufReader::new(stream);
 
@@ -292,6 +293,11 @@ pub fn run(stream: &mut Stream, peer: &str, hub: &Mutex<Hub>) {
             Ok(message) => message,
             Err(error) => break describe_end(&error),
         };
+        // Input that arrives after the receiver ended the connection is not
+        // applied, however it got here.
+        if cut.is_set() {
+            break secure::ENDED_BY_RECEIVER.to_string();
+        }
         if let Message::Ping(id) = message {
             let [low, high] = id.to_le_bytes();
             if let Err(error) = secure::send(reader.get_mut(), &[PING, low, high]) {

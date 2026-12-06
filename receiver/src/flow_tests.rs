@@ -340,10 +340,22 @@ fn closes_the_connections_of_a_device_that_is_removed() {
         let mut gate = lock_gate(&server.gate);
         hub::remove_device(&mut hub, &mut gate, &device.fingerprint);
     }
+    assert_eq!(lock_gate(&server.gate).links_of(&device.fingerprint), 0);
     assert!(ended(&mut stream));
+
+    // What the device sends after that is not taken, and the thread that
+    // served it ends although the device does not close its side.
+    let lines = lock(&server.hub).lines;
+    for _ in 0..5 {
+        let _ = stream.write_all(b"2\t2\t3\tNET\tafter the removal\n");
+        let _ = stream.flush();
+        thread::sleep(Duration::from_millis(20));
+    }
     wait_for("the end of the connection", || {
-        lock_gate(&server.gate).links_of(&device.fingerprint) == 0
+        lock(&server.hub).connections.is_empty()
     });
+    assert_eq!(lock(&server.hub).lines, lines);
+
     let (_, answer) = device.connect(server.port);
     assert!(answer.contains("paired=0 reason=unknown"), "{answer}");
 }

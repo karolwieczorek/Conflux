@@ -17,7 +17,7 @@ use std::time::Duration;
 
 use crate::hub::{self, Hub};
 use crate::monitors::{self, Monitor};
-use crate::secure::Stream;
+use crate::secure::{self, Cut, Stream};
 
 /// The first bytes of an image connection.
 pub const MAGIC: [u8; 4] = *b"CFXV";
@@ -463,7 +463,7 @@ fn write_error(writer: &mut impl Write, message: &str) {
 }
 
 /// Serves one image connection whose magic bytes have already been read.
-pub fn run(stream: &mut Stream, peer: &str, hub: &Mutex<Hub>) {
+pub fn run(stream: &mut Stream, peer: &str, hub: &Mutex<Hub>, cut: &Cut) {
     let mut version = [0u8; 1];
     let request = stream
         .read_exact(&mut version)
@@ -520,6 +520,10 @@ pub fn run(stream: &mut Stream, peer: &str, hub: &Mutex<Hub>) {
     thread::spawn(move || pump(stdout, queue, pump_dropped));
 
     let reason = loop {
+        // No picture goes to a device the receiver has cut off.
+        if cut.is_set() {
+            break Some(secure::ENDED_BY_RECEIVER.to_string());
+        }
         let written = match packets.recv_timeout(KEEP_ALIVE_INTERVAL) {
             Ok(packet) => {
                 let written = write_packet(stream, &packet);
