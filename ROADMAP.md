@@ -207,9 +207,13 @@ Today the receiver takes every connection that reaches its port, and nothing is 
 
 The number of this stage is not its place in the order. It can be done at any time, and it has to be done before the receiver answers the UAC prompt, the open item of stage 2, because such a receiver hands the whole PC to whoever reaches it.
 
-It was built on 2026-12-06 as v0.2.0 of the receiver, the phone app and the Quest client, and has not been tried on a phone or a headset yet. The exchange is described in [docs/pairing-protocol.md](docs/pairing-protocol.md).
+It was built on 2026-12-06 as v0.2.0 of the receiver, the phone app and the Quest client. The phone app was run on a phone the same day, and the Quest client has not been run yet. The exchange is described in [docs/pairing-protocol.md](docs/pairing-protocol.md).
 
-What was tried, all of it on the PC: the tests of the receiver, with a client that speaks its own TLS, and the tests of the apps, against a receiver made up with the TLS of Java. Then the apps' side against the receiver itself on the loopback address, again with the TLS of Java in place of that of Android: pairing, a wrong code, the question for the version and a log connection worked, and that connection got X25519. Not tried: the key of an app in the key store of Android, the TLS of Android against the receiver, the windows of the receiver and the screens of the apps, which nobody has seen yet.
+What was tried on the PC: the tests of the receiver, with a client that speaks its own TLS, and the tests of the apps, against a receiver made up with the TLS of Java. Then the apps' side against the receiver itself on the loopback address, again with the TLS of Java in place of that of Android: pairing, a wrong code, the question for the version and a log connection worked, and that connection got X25519.
+
+What the first run on a phone showed, on 2026-12-06, with a Xiaomi 23049PCD8G with Android 15, receiver v0.2.0 and the PC reached through Tailscale, read from the log of the receiver: the app made its key in the key store of Android, TLS 1.3 came up between the TLS of Android and the receiver with the key exchange X25519, the phone was paired with the code, and after a restart of the app it was let in without a code. Input, image and logs ran inside it, and the round trip of input was about 20 ms in the median. The app ended twice with an error at Switch screen, because closing a TLS connection writes to the network and the main thread must not. Phone app v0.2.1 mends that and has not been run yet.
+
+Not tried: the Quest client, a wrong code and the end of a pairing on a device, and removing a device while it is connected.
 
 A box below is ticked only for what a device confirmed, so nearly all of them are open, also where the code is written.
 
