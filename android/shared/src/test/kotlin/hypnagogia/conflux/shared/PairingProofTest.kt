@@ -43,11 +43,14 @@ class PairingProofTest {
     fun groupsTheCodeAsItIsTyped() {
         assertEquals("", Pairing.format(""))
         assertEquals("A", Pairing.format("a"))
-        assertEquals("ABCD", Pairing.format("abcd"))
-        // The dash comes with the character after it, and goes with it.
+        assertEquals("ABC", Pairing.format("abc"))
+        // The dash stands there as soon as a group is full.
+        assertEquals("ABCD-", Pairing.format("abcd"))
+        assertEquals("ABCD-", Pairing.format("ABCD-"))
         assertEquals("ABCD-E", Pairing.format("abcde"))
-        assertEquals("ABCD", Pairing.format("ABCD-"))
+        assertEquals("ABCD-EFGH-", Pairing.format("ABCD-EFGH"))
         assertEquals("ABCD-EFGH-2", Pairing.format("ABCD-EFGH2"))
+        // A whole code ends without one.
         assertEquals("ABCD-EFGH-2345", Pairing.format("abcdefgh2345"))
         // No more than a code has, however much is typed or pasted.
         assertEquals("ABCD-EFGH-2345", Pairing.format("ABCD-EFGH-2345-6789"))
@@ -55,7 +58,30 @@ class PairingProofTest {
         // What is already grouped stays as it is.
         assertEquals("ABCD-EFGH-2345", Pairing.format(Pairing.format("abcdefgh2345")))
         // Every letter and digit is taken.
-        assertEquals("0O1I", Pairing.format("0o1i"))
+        assertEquals("0O1I-", Pairing.format("0o1i"))
+    }
+
+    @Test
+    fun deletingADashTakesTheCharacterBeforeIt() {
+        assertEquals("ABC", Pairing.deleteDash("ABCD-", 4))
+        assertEquals("ABCD-EFG", Pairing.deleteDash("ABCD-EFGH-", 9))
+        // In the middle the characters behind it move up.
+        assertEquals("ABCE-FGH", Pairing.deleteDash("ABCD-EFGH-", 4))
+        assertEquals("ABCD-EFG2-345", Pairing.deleteDash("ABCD-EFGH-2345", 9))
+    }
+
+    @Test
+    fun putsTheCursorBehindTheDash() {
+        assertEquals(0, Pairing.positionAfter("", 0))
+        assertEquals(3, Pairing.positionAfter("ABC", 3))
+        // After the fourth character the cursor is behind the dash, ready for the fifth.
+        assertEquals(5, Pairing.positionAfter("ABCD-", 4))
+        assertEquals(6, Pairing.positionAfter("ABCD-E", 5))
+        assertEquals(10, Pairing.positionAfter("ABCD-EFGH-", 8))
+        assertEquals(14, Pairing.positionAfter("ABCD-EFGH-2345", 12))
+        // In the middle of a group it stays where it was.
+        assertEquals(2, Pairing.positionAfter("ABCD-EFGH", 2))
+        assertEquals(3, Pairing.count("ab-c"))
     }
 
     @Test

@@ -2,6 +2,10 @@
 
 The client for the Quest 3, built with [Meta Spatial SDK](https://developers.meta.com/horizon/documentation/spatial-sdk/). It belongs to stages 6 to 8 of [ROADMAP.md](../../ROADMAP.md), and [docs/spatial-client-brief.md](../../docs/spatial-client-brief.md) is its starting point.
 
+**Version 0.2.3:**
+
+- The dash of the pairing code appears right after the fourth and the eighth character.
+
 **Version 0.2.2:**
 
 - The field for the pairing code groups the characters and makes the letters capital ones as they are typed, and ends at twelve characters.

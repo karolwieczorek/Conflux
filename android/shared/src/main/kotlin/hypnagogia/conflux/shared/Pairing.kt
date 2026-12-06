@@ -46,10 +46,41 @@ object Pairing {
     /**
      * What the field for the code shows for what was typed into it: capital
      * letters and digits in groups of four with a dash between them, and no
-     * more than a code has. The dash comes with the first character of the
-     * next group, so that deleting needs no thought.
+     * more than a code has. The dash stands there as soon as a group is
+     * full, before the next character is typed.
      */
-    fun format(typed: String): String = characters(typed).take(CODE_LENGTH).chunked(GROUP).joinToString("-")
+    fun format(typed: String): String {
+        val code = characters(typed).take(CODE_LENGTH)
+        val groups = code.chunked(GROUP).joinToString("-")
+        val groupIsFull = code.isNotEmpty() && code.length % GROUP == 0 && code.length < CODE_LENGTH
+        return if (groupIsFull) "$groups-" else groups
+    }
+
+    /**
+     * What the field shows after the dash at [dashAt] was deleted from
+     * [shown]: the character in front of the dash goes with it, or the dash
+     * would be back at once.
+     */
+    fun deleteDash(shown: String, dashAt: Int): String =
+        format(characters(shown.substring(0, dashAt)).dropLast(1) + characters(shown.substring(dashAt + 1)))
+
+    /** How many characters of a code are in [text], which leaves the dashes out. */
+    fun count(text: String): Int = characters(text).length
+
+    /**
+     * Where the cursor stands in [shown] with [characters] characters of the
+     * code in front of it: behind the last of them, and behind the dash that
+     * follows a full group.
+     */
+    fun positionAfter(shown: String, characters: Int): Int {
+        var seen = 0
+        var position = 0
+        while (position < shown.length && (seen < characters || shown[position] == '-')) {
+            if (shown[position] != '-') seen++
+            position++
+        }
+        return position
+    }
 
     /**
      * A code as the user typed it, made ready for the proof: without dashes
