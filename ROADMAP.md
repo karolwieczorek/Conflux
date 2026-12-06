@@ -58,7 +58,7 @@ What is known about the way, from documentation and from how other programs do i
 - Only the system account reaches the secure desktop. A service that runs as the system starts a process in the session of the user, and a thread of that process attaches itself to whichever desktop takes the input at the moment.
 - Windows Graphics Capture, which the receiver uses, does not capture the secure desktop. Desktop Duplication does, from such a process.
 - Input is sent from a thread attached to the secure desktop.
-- A receiver that can answer the prompt lets whoever reaches its port take over the PC. The connections have no authentication today, so that has to come first, before such a receiver listens on a network. It is planned as stage 9.
+- A receiver that can answer the prompt lets whoever reaches its port take over the PC. Before v0.2.0 the connections had no authentication, so that has to come first and be confirmed on the devices, before such a receiver listens on a network. It is planned as stage 9.
 
 This stage does not cover image streaming, a physical keyboard, the Quest or ALVR integration.
 
@@ -130,7 +130,7 @@ A switch closes and opens no connection. The connections to every PC stay open, 
 
 Every PC runs its own receiver, and the receivers do not know about each other. The phone holds all the connections and decides which PC is active.
 
-The PCs do not have to be in the same network as the phone. The first test uses one PC in the local network and one in the cloud, a Shadow PC. The connections have no authentication and no encryption, so a PC outside the local network is reached through a private network that provides both, and the port of the receiver is never opened to the internet.
+The PCs do not have to be in the same network as the phone. The first test uses one PC in the local network and one in the cloud, a Shadow PC. At the time of this stage the connections had no authentication and no encryption, so a PC outside the local network is reached through a private network that provides both, and the port of the receiver is never opened to the internet.
 
 In the first test the phone was connected to a PC in the local network and to a Shadow PC through Tailscale, both with input and image, and switched between them by touch three times. No connection was opened or closed around a switch, and the new active PC already had its input connected and its image streaming. Over about a minute the numbers were:
 
@@ -207,7 +207,11 @@ Today the receiver takes every connection that reaches its port, and nothing is 
 
 The number of this stage is not its place in the order. It can be done at any time, and it has to be done before the receiver answers the UAC prompt, the open item of stage 2, because such a receiver hands the whole PC to whoever reaches it.
 
-This is a plan. Nothing of it is built or tried.
+It was built on 2026-12-06 as v0.2.0 of the receiver, the phone app and the Quest client, and has not been tried on a phone or a headset yet. The exchange is described in [docs/pairing-protocol.md](docs/pairing-protocol.md).
+
+What was tried, all of it on the PC: the tests of the receiver, with a client that speaks its own TLS, and the tests of the apps, against a receiver made up with the TLS of Java. Then the apps' side against the receiver itself on the loopback address, again with the TLS of Java in place of that of Android: pairing, a wrong code, the question for the version and a log connection worked, and that connection got X25519. Not tried: the key of an app in the key store of Android, the TLS of Android against the receiver, the windows of the receiver and the screens of the apps, which nobody has seen yet.
+
+A box below is ticked only for what a device confirmed, so nearly all of them are open, also where the code is written.
 
 Settled on 2026-12-05:
 
@@ -240,8 +244,9 @@ Settled on 2026-12-06:
 
 Choosing:
 
-- [ ] Check that both build and connect: the library in the receiver with the Rust toolchain used here on Windows, and TLS 1.3 from the phone and from the Quest.
-- [ ] Write down exactly what the proof covers, in a document of the protocol. That much is a design of our own, made of parts from libraries.
+- [x] Check that the TLS library builds in the receiver with the Rust toolchain used here on Windows. It does: rustls with aws-lc-rs, and no further tool had to be installed.
+- [ ] Check that TLS 1.3 connects from the phone and from the Quest.
+- [x] Write down exactly what the proof covers, in a document of the protocol. That much is a design of our own, made of parts from libraries. It is in [docs/pairing-protocol.md](docs/pairing-protocol.md#the-proof), for the user to read.
 
 Building:
 
@@ -285,7 +290,6 @@ This stage does not protect against someone who already controls the PC, the pho
 - The role of ALVR in the Quest client. Stage 6 decides.
 - Whether input in the headset comes from devices connected to the Quest or stays with the phone as a bridge. Stage 6 decides.
 - How a connection to the chosen PC is set up, beyond typing its address by hand.
-- What exactly the proof of the code typed at pairing covers. Stage 9 decides.
 - The action that switches the active PC. Stage 5 decides it for the phone.
 - How the layout of the monitors behaves when the active PC changes in VR.
 - How a passive PC is kept ready for a switch. Stage 5 decides.

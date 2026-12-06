@@ -40,12 +40,17 @@ The Android app is in the [android](android/README.md) folder and the Windows si
 - The app connects to several PCs at once, one of them in the cloud, and switches between them without closing a connection. The rest of that stage is under way.
 - A first client for the Quest 3, built with Meta Spatial SDK, is in [android/quest](android/quest/README.md). In the headset it shows two monitors of a PC as panels that can be moved, and sends the PC the input of a mouse and a keyboard connected to the headset.
 - The receiver sends the sound of the PC, in the format of [docs/audio-protocol.md](docs/audio-protocol.md), and the Quest client plays it.
+- From v0.2.0 on a receiver lets in only paired devices, over TLS 1.3. This is described in [docs/pairing-protocol.md](docs/pairing-protocol.md). It is built and not yet tried on a phone or a headset.
 
 The order of work and the completion criteria for each stage are described in [ROADMAP.md](ROADMAP.md).
 
 ## Security
 
-The connections have no authentication and no encryption. Whoever can reach the port of the receiver controls the PC. Use Conflux only in a network you trust, reach a PC outside it through a private network such as Tailscale, and never open the port to the internet.
+Since v0.2.0 a receiver lets in only the devices that were paired with it, and everything between a device and a receiver travels inside TLS 1.3. A device is paired by a code that the receiver shows in its window, and stays paired for a week. How this works, and what it holds against and what not, is in [docs/pairing-protocol.md](docs/pairing-protocol.md).
+
+This is built and was tried on a PC, and not yet on a phone or a headset. Versions before v0.2.0 have no authentication and no encryption: whoever can reach the port of such a receiver controls the PC.
+
+Either way the port of a receiver does not belong on the internet. Reach a PC outside the local network through a private network such as Tailscale.
 
 ## License
 
