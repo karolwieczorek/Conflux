@@ -53,6 +53,21 @@ const NUDGE: i32 = 40;
 /// How long ffmpeg may take for its pictures before it is stopped.
 const CAPTURE_LIMIT: Duration = Duration::from_secs(8);
 
+/// How many times another desktop than the ordinary one is tested in one
+/// watch: a UAC prompt and the lock screen, and one to spare.
+const MAX_ROUNDS: u32 = 3;
+
+/// How long a capture of a desktop that went away may go on before it is
+/// stopped.
+const AFTER_LEAVING: Duration = Duration::from_secs(5);
+
+const ORDINARY: &str = "winsta0\\default";
+
+/// The settings the receiver gives NVENC, for 60 pictures per second and its
+/// default bit rate.
+const NVENC: &str = "-c:v h264_nvenc -preset p1 -tune ull -zerolatency 1 -delay 0 -rc vbr -cq 22 \
+                     -b:v 0 -maxrate 12000k -bufsize 6000k -bf 0 -g 60";
+
 const WAIT_OBJECT_0: u32 = 0;
 
 fn main() {
@@ -124,63 +139,84 @@ fn launch(log: &mut Log, log_path: &str, ffmpeg: &str, seconds: u64) {
     }
 }
 
-/// Follows the desktop that takes the input and tests the secure one once.
+/// Follows the desktop that takes the input and tests every other one than
+/// the ordinary desktop, up to `MAX_ROUNDS` times: the secure desktop of a UAC
+/// prompt, and the lock screen.
 fn watch(log: &mut Log, log_path: &str, ffmpeg: &str, seconds: u64) {
     log.line(&format!(
         "watch pid={} session={} for {seconds} s",
         process::id(),
         own_session()
     ));
+    let tools = Tools {
+        log_path: log_path.to_string(),
+        ffmpeg: ffmpeg.to_string(),
+    };
 
-    // What the same capture gives on the ordinary desktop, to compare with.
-    log.line("capture on the ordinary desktop, for comparison");
-    capture(log, log_path, ffmpeg, "winsta0\\default", "ddagrab", "default");
+    // The ordinary desktop, captured by the system account: Desktop
+    // Duplication to compare with, and the capture the receiver uses, to tell
+    // whether it fails on the secure desktop or for the system account.
+    log.line("captures on the ordinary desktop, as the system account");
+    run(
+        log,
+        &tools,
+        ORDINARY,
+        "default.ddagrab",
+        "-loglevel error -f lavfi -i ddagrab=output_idx=0:framerate=30,hwdownload,format=bgra -frames:v 30 -f null -",
+    );
+    run(log, &tools, ORDINARY, "default.gfxcapture", &gfxcapture_once());
 
     let end = Instant::now() + Duration::from_secs(seconds);
     let mut last = String::new();
-    let mut tested = false;
+    let mut rounds = 0;
     while Instant::now() < end {
         let name = input_desktop_name();
         if name != last {
             log.line(&format!("input desktop: {name}"));
             last = name.clone();
         }
-        if !tested && name.eq_ignore_ascii_case("Winlogon") {
-            tested = true;
-            // A thread of its own, because a thread is attached to one desktop
-            // and this one goes on watching.
-            let (log_path, ffmpeg) = (log_path.to_string(), ffmpeg.to_string());
+        let other = !name.eq_ignore_ascii_case("Default") && !name.starts_with('(');
+        if other && rounds < MAX_ROUNDS {
+            rounds += 1;
+            // Threads of their own, because a thread is attached to one
+            // desktop and this one goes on watching.
+            let (worker_tools, round) = (tools.clone(), rounds);
+            let worker = thread::spawn(move || {
+                let mut log = Log::open(&worker_tools.log_path);
+                test_other_desktop(&mut log, &worker_tools, round, &name, end);
+            });
+            let _ = worker.join();
+            // Back on the ordinary desktop: does input from the system
+            // account arrive there as well?
+            let log_path = tools.log_path.clone();
             let worker = thread::spawn(move || {
                 let mut log = Log::open(&log_path);
-                test_secure_desktop(&mut log, &log_path, &ffmpeg);
+                test_input(&mut log, &format!("after round {round}"));
             });
             let _ = worker.join();
         }
         thread::sleep(Duration::from_millis(200));
     }
-    log.line(if tested {
-        "watch ended"
-    } else {
-        "watch ended without ever seeing the secure desktop"
-    });
+    log.line(&format!("watch ended after {rounds} rounds on another desktop"));
 }
 
-fn test_secure_desktop(log: &mut Log, log_path: &str, ffmpeg: &str) {
-    // SAFETY: plain calls; the desktop handle is closed at the end.
+/// Attaches this thread to the desktop that takes the input, moves the
+/// pointer a little to the right and back, and writes down where it was.
+/// Returns the desktop, which the caller closes, or null.
+fn test_input(log: &mut Log, label: &str) -> HDESK {
+    // SAFETY: plain calls; the handle is returned to be closed by the caller.
     unsafe {
         let desktop = OpenInputDesktop(0, 0, GENERIC_ALL);
         if desktop.is_null() {
-            log.line(&format!("secure FAILED OpenInputDesktop error={}", GetLastError()));
-            return;
+            log.line(&format!("{label} FAILED OpenInputDesktop error={}", GetLastError()));
+            return desktop;
         }
         if SetThreadDesktop(desktop) == 0 {
-            log.line(&format!("secure FAILED SetThreadDesktop error={}", GetLastError()));
+            log.line(&format!("{label} FAILED SetThreadDesktop error={}", GetLastError()));
             CloseDesktop(desktop);
-            return;
+            return null_mut();
         }
-        log.line("secure: thread attached to the secure desktop");
-
-        // Input: the pointer goes a little to the right and comes back.
+        let name = input_desktop_name();
         let before = cursor();
         nudge(NUDGE);
         thread::sleep(Duration::from_millis(80));
@@ -189,60 +225,173 @@ fn test_secure_desktop(log: &mut Log, log_path: &str, ffmpeg: &str) {
         thread::sleep(Duration::from_millis(80));
         let after = cursor();
         log.line(&format!(
-            "secure input: pointer before={before:?} moved={moved:?} back={after:?} verdict={}",
+            "{label} input on {name}: pointer before={before:?} moved={moved:?} back={after:?} verdict={}",
             match (before, moved) {
                 (Some(a), Some(b)) if a.0 != b.0 => "moved",
                 (Some(_), Some(_)) => "did not move",
                 _ => "pointer position unreadable",
             }
         ));
+        desktop
+    }
+}
 
-        // Image: Desktop Duplication first, then the capture the receiver uses.
-        capture(log, log_path, ffmpeg, "winsta0\\Winlogon", "ddagrab", "secure");
-        capture(log, log_path, ffmpeg, "winsta0\\Winlogon", "gfxcapture", "secure");
+fn test_other_desktop(log: &mut Log, tools: &Tools, round: u32, name: &str, end: Instant) {
+    let label = format!("round {round}");
+    let desktop = test_input(log, &label);
+    if desktop.is_null() {
+        return;
+    }
+    let target = format!("winsta0\\{name}");
+    let tag = format!("round{round}");
 
+    // What the receiver would send: Desktop Duplication that passes on only
+    // changed pictures, encoded by NVENC with the settings of the receiver,
+    // written as FLV and thrown away.
+    let progress = format!("{}.{tag}.ddagrab-nvenc.progress.txt", tools.log_path);
+    run(
+        log,
+        tools,
+        &target,
+        &format!("{tag}.ddagrab-nvenc"),
+        &format!(
+            "-loglevel error -progress \"{progress}\" -stats_period 0.2 -f lavfi \
+             -i ddagrab=output_idx=0:framerate=60:dup_frames=0 {NVENC} -t 3 \
+             -f flv -flvflags no_duration_filesize -y NUL"
+        ),
+    );
+    log.line(&format!("{label} ddagrab-nvenc progress: {}", read_progress(&progress)));
+
+    // The second monitor. ffmpeg names the size of what it captures.
+    run(
+        log,
+        tools,
+        &target,
+        &format!("{tag}.ddagrab-second"),
+        "-loglevel info -nostats -f lavfi -i ddagrab=output_idx=1:framerate=30 -frames:v 1 -f null -",
+    );
+    run(log, tools, &target, &format!("{tag}.gfxcapture"), &gfxcapture_once());
+
+    // What a capture does when the desktop it captures goes away.
+    let long = format!("{tag}.ddagrab-long");
+    let arguments = "-loglevel error -f lavfi -i ddagrab=output_idx=0:framerate=30 -t 600 -f null -";
+    match start(tools, &target, &long, arguments) {
+        Ok(child) => {
+            let started = Instant::now();
+            let mut left: Option<Instant> = None;
+            let outcome = loop {
+                if let Some(code) = child.exit_code() {
+                    break format!(
+                        "ended by itself with code {code}, {}",
+                        match left {
+                            Some(at) => format!("{} ms after the desktop went away", at.elapsed().as_millis()),
+                            None => "while the desktop was still there".to_string(),
+                        }
+                    );
+                }
+                if left.is_none() && !input_desktop_name().eq_ignore_ascii_case(name) {
+                    left = Some(Instant::now());
+                    log.line(&format!("{label}: the input left {name}"));
+                }
+                if left.is_some_and(|at| at.elapsed() > AFTER_LEAVING) {
+                    child.stop();
+                    break format!("still ran {} s after the desktop went away, stopped", AFTER_LEAVING.as_secs());
+                }
+                if Instant::now() > end {
+                    child.stop();
+                    break "still ran at the end of the watch, stopped".to_string();
+                }
+                thread::sleep(Duration::from_millis(50));
+            };
+            child.close();
+            log.line(&format!(
+                "{long}: {outcome}, {} ms after its start{}",
+                started.elapsed().as_millis(),
+                said(tools, &long)
+            ));
+        }
+        Err(error) => log.line(&format!("{long} FAILED to start ffmpeg: {error}")),
+    }
+
+    // SAFETY: the handle came from `test_input` and is closed once.
+    unsafe {
         CloseDesktop(desktop);
     }
 }
 
-/// Lets ffmpeg capture a second of pictures on `desktop` and throw them away.
-/// Only whether it got them is kept, and what it complained about.
-fn capture(log: &mut Log, log_path: &str, ffmpeg: &str, desktop: &str, method: &str, label: &str) {
-    let filter = match method {
-        "ddagrab" => "ddagrab=output_idx=0:framerate=30,hwdownload,format=bgra",
-        _ => "gfxcapture=monitor_idx=0:max_framerate=30:capture_cursor=1,hwdownload,format=bgra",
-    };
-    let errors_path = format!("{log_path}.{label}.{method}.ffmpeg.txt");
-    let command = format!(
-        "\"{ffmpeg}\" -hide_banner -loglevel error -nostdin -f lavfi -i \"{filter}\" -frames:v 30 -f null -"
-    );
+/// The capture the receiver uses, for one picture. It sends a picture only
+/// when the screen changes, so more than the first may never come.
+fn gfxcapture_once() -> String {
+    "-loglevel error -f lavfi \
+     -i gfxcapture=monitor_idx=0:max_framerate=30:capture_cursor=1,hwdownload,format=bgra \
+     -frames:v 1 -f null -"
+        .to_string()
+}
+
+#[derive(Clone)]
+struct Tools {
+    log_path: String,
+    ffmpeg: String,
+}
+
+/// Starts ffmpeg on `desktop`. What it writes goes to a file named after `name`.
+fn start(tools: &Tools, desktop: &str, name: &str, arguments: &str) -> Result<Child, String> {
+    let errors_path = format!("{}.{name}.ffmpeg.txt", tools.log_path);
+    let errors = File::create(&errors_path).map_err(|error| format!("cannot create {errors_path}: {error}"))?;
+    let command = format!("\"{}\" -hide_banner -nostdin {arguments}", tools.ffmpeg);
+    spawn(None, &command, desktop, Some(&errors)).map_err(|error| format!("error={error}"))
+}
+
+/// Lets ffmpeg run on `desktop` until it ends or `CAPTURE_LIMIT` is over, and
+/// writes down how it ended. The pictures are thrown away.
+fn run(log: &mut Log, tools: &Tools, desktop: &str, name: &str, arguments: &str) {
     let started = Instant::now();
-    let errors = match File::create(&errors_path) {
-        Ok(file) => file,
-        Err(error) => {
-            log.line(&format!("capture {label} {method} FAILED to create {errors_path}: {error}"));
-            return;
-        }
-    };
-    match spawn(None, &command, desktop, Some(&errors)) {
+    match start(tools, desktop, name, arguments) {
         Ok(child) => {
-            let outcome = child.wait(CAPTURE_LIMIT);
+            let outcome = match child.wait(CAPTURE_LIMIT) {
+                Some(code) => format!("ended with code {code}"),
+                None => format!("did not end in {} s, stopped", CAPTURE_LIMIT.as_secs()),
+            };
             child.close();
-            drop(errors);
-            let complaint = std::fs::read_to_string(&errors_path).unwrap_or_default();
-            let complaint = complaint.lines().next().unwrap_or("").trim();
             log.line(&format!(
-                "capture {label} {method}: {outcome} after {} ms{}",
+                "{name}: {outcome} after {} ms{}",
                 started.elapsed().as_millis(),
-                if complaint.is_empty() {
-                    String::new()
-                } else {
-                    format!(" ffmpeg said: {complaint}")
-                }
+                said(tools, name)
             ));
         }
-        Err(error) => log.line(&format!("capture {label} {method} FAILED to start ffmpeg error={error}")),
+        Err(error) => log.line(&format!("{name} FAILED to start ffmpeg: {error}")),
     }
+}
+
+/// The line of ffmpeg that matters most: the one that names the video it
+/// captured, or else the first one, which is the first complaint.
+fn said(tools: &Tools, name: &str) -> String {
+    let text = std::fs::read_to_string(format!("{}.{name}.ffmpeg.txt", tools.log_path)).unwrap_or_default();
+    let line = text
+        .lines()
+        .find(|line| line.contains("Stream #0:0: Video"))
+        .or_else(|| text.lines().next())
+        .unwrap_or("")
+        .trim();
+    if line.is_empty() {
+        String::new()
+    } else {
+        format!(" ffmpeg said: {line}")
+    }
+}
+
+/// The last count of pictures and bytes ffmpeg reported while it ran.
+fn read_progress(path: &str) -> String {
+    let text = std::fs::read_to_string(path).unwrap_or_default();
+    let last = |key: &str| {
+        text.lines()
+            .rev()
+            .find_map(|line| line.strip_prefix(key))
+            .unwrap_or("?")
+            .trim()
+            .to_string()
+    };
+    format!("pictures={} bytes={}", last("frame="), last("total_size="))
 }
 
 struct Child {
@@ -251,21 +400,38 @@ struct Child {
 }
 
 impl Child {
-    /// Waits for the end of the process and says how it ended.
-    fn wait(&self, limit: Duration) -> String {
+    /// Waits for the end of the process and returns its exit code. A process
+    /// that does not end in time is stopped, and the answer is `None`.
+    fn wait(&self, limit: Duration) -> Option<u32> {
         // SAFETY: the handle is open until `close`.
         unsafe {
             if WaitForSingleObject(self.process, limit.as_millis() as u32) != WAIT_OBJECT_0 {
                 TerminateProcess(self.process, 1);
-                return "no 30 pictures in time, stopped".to_string();
+                return None;
             }
             let mut code = 0u32;
             GetExitCodeProcess(self.process, &mut code);
-            if code == 0 {
-                "got 30 pictures".to_string()
-            } else {
-                format!("ffmpeg ended with code {code}")
+            Some(code)
+        }
+    }
+
+    /// The exit code, if the process has ended.
+    fn exit_code(&self) -> Option<u32> {
+        // SAFETY: the handle is open until `close`.
+        unsafe {
+            if WaitForSingleObject(self.process, 0) != WAIT_OBJECT_0 {
+                return None;
             }
+            let mut code = 0u32;
+            GetExitCodeProcess(self.process, &mut code);
+            Some(code)
+        }
+    }
+
+    fn stop(&self) {
+        // SAFETY: the handle is open until `close`.
+        unsafe {
+            TerminateProcess(self.process, 1);
         }
     }
 
