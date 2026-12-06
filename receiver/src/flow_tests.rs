@@ -382,3 +382,62 @@ fn closes_the_connections_of_a_device_when_its_week_is_over() {
     let (_, answer) = device.connect(server.port);
     assert!(answer.contains("paired=1"), "{answer}");
 }
+
+/// Serves the tests of the apps, which speak with the TLS of Java and not
+/// with that of this receiver: `worksWithTheReceiver` in SecureLinkTest.kt.
+/// It waits for a device to pair with the code of these tests, to ask for
+/// the version and to send a line of log, and says what it saw.
+///
+/// Run by hand, with the address in CONFLUX_CROSS_RECEIVER for the other side:
+/// `cargo test serves_for_the_cross_check -- --ignored --nocapture`
+#[test]
+#[ignore = "waits for the tests of the apps to connect"]
+fn serves_for_the_cross_check() {
+    let port = std::env::var("CONFLUX_CROSS_PORT")
+        .ok()
+        .and_then(|port| port.parse().ok())
+        .unwrap_or(47899);
+    let seconds = std::env::var("CONFLUX_CROSS_SECONDS")
+        .ok()
+        .and_then(|seconds| seconds.parse().ok())
+        .unwrap_or(120);
+
+    let trust = Trust::load(&trust::tests::scratch_dir("cross")).unwrap();
+    let config = secure::server_config(&trust).unwrap();
+    let listener = TcpListener::bind(("127.0.0.1", port)).unwrap();
+    let hub = Arc::new(Mutex::new(Hub::new(Box::new(io::sink()))));
+    let gate = Arc::new(Mutex::new(Gate::new(trust)));
+    hub::serve(listener, Arc::clone(&hub), Arc::clone(&gate), config);
+    lock_gate(&gate).trust.open_window_with(CODE);
+    println!("the receiver of the cross check listens on 127.0.0.1:{port} for {seconds} s");
+
+    let started = Instant::now();
+    let done = loop {
+        let paired = !lock_gate(&gate).trust.devices.is_empty();
+        let logged = lock(&hub).lines > 0;
+        if paired && logged {
+            break true;
+        }
+        if started.elapsed() > Duration::from_secs(seconds) {
+            break false;
+        }
+        thread::sleep(Duration::from_millis(100));
+    };
+
+    for note in lock(&hub).events.iter() {
+        println!("  {} {}", note.tag, note.message);
+    }
+    let mut gate = lock_gate(&gate);
+    for device in &gate.trust.devices {
+        println!(
+            "  paired: {}, app {:?}, key exchange {:?}",
+            device.name, device.app, device.key_exchange
+        );
+    }
+    assert!(
+        done,
+        "no device paired and sent a line of log in {seconds} s"
+    );
+    assert_eq!(gate.trust.window().unwrap().wrong_tries, 1);
+    assert_eq!(gate.trust.devices[0].name, "Test phone, test app");
+}

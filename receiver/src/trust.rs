@@ -511,7 +511,7 @@ pub mod tests {
 
     #[test]
     fn computes_the_proof_the_apps_compute() {
-        // The same numbers are in PairingProofTest.kt. They were computed
+        // The same numbers are in PairingProofTest.kt of the apps. They were computed
         // with the hmac module of Python.
         let app: Fingerprint = std::array::from_fn(|index| index as u8);
         let receiver: Fingerprint = std::array::from_fn(|index| 32 + index as u8);
