@@ -53,12 +53,16 @@ Observed on Windows 11: the On-Screen Keyboard and Task Manager block the input 
 
 That is half of what the block was. The other half is the UAC prompt itself. Windows shows it on a desktop of its own, the secure desktop, which a program of the user does not see and cannot send input to, whatever its rights. A receiver started as administrator changes nothing there. The aim is to show the prompt and to answer it with the input of the headset, as Virtual Desktop and TeamViewer do. Moving the prompt off the secure desktop in the settings of Windows would lower the protection it gives and is not the way.
 
-What is known about the way, from documentation and from how other programs do it, with nothing tried here:
+What is known about the way, from documentation and from how other programs do it:
 
 - Only the system account reaches the secure desktop. A service that runs as the system starts a process in the session of the user, and a thread of that process attaches itself to whichever desktop takes the input at the moment.
 - Windows Graphics Capture, which the receiver uses, does not capture the secure desktop. Desktop Duplication does, from such a process.
 - Input is sent from a thread attached to the secure desktop.
 - A receiver that can answer the prompt lets whoever reaches its port take over the PC. Before v0.2.0 the connections had no authentication, so that has to come first and be confirmed on the devices, before such a receiver listens on a network. It is planned as stage 9.
+
+A probe tried the first three points on 2026-12-06, on Windows 11, and they hold. It is in [probes/secure-desktop](probes/secure-desktop/README.md) and is not part of the receiver. Started by a scheduled task of the system account, it put a process into the session of the user. When a UAC prompt came up, that process saw the input go to the secure desktop, attached a thread to it, moved the pointer there, and ffmpeg captured 30 pictures of it with Desktop Duplication in 1.4 seconds, as fast as on the ordinary desktop. Windows Graphics Capture failed there at once, with the error that a service does not exist. Whether that is the secure desktop or the system account was not told apart.
+
+So the way is open, and what is left is to build it into the receiver: a part that runs as the system account, and an image that changes its source while the prompt is up.
 
 This stage does not cover image streaming, a physical keyboard, the Quest or ALVR integration.
 
