@@ -164,10 +164,8 @@ class VideoLink(private val label: String, private val endpoint: RemoteLog.Endpo
 
     /** Ends a connection that is being read and wakes the thread if it waits. */
     private fun interrupt() {
-        try {
-            socket?.close()
-        } catch (_: IOException) {
-        }
+        // Called from the main thread, which must not close the connection itself.
+        SecureLink.closeFromAnyThread(socket)
         lock.withLock { wake.signal() }
     }
 

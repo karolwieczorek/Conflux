@@ -16,6 +16,7 @@ import javax.net.ssl.SSLEngine
 import javax.net.ssl.SSLSocket
 import javax.net.ssl.X509ExtendedKeyManager
 import javax.net.ssl.X509ExtendedTrustManager
+import kotlin.concurrent.thread
 
 /** The key of this device and the certificate that names it. */
 interface Identity {
@@ -379,6 +380,17 @@ object SecureLink {
             if (equals > 0) fields[pair.substring(0, equals)] = pair.substring(equals + 1)
         }
         return fields
+    }
+
+    /**
+     * Ends a connection from a thread that must not touch the network, as
+     * the main thread of an app must not. A TLS connection says goodbye when
+     * it is closed, which is a write to the network, and Android ends an app
+     * that does that on its main thread. So the closing is done on another one.
+     */
+    fun closeFromAnyThread(socket: Socket?) {
+        if (socket == null) return
+        thread(name = "close-link", isDaemon = true) { close(socket) }
     }
 
     private fun close(socket: Socket) {
