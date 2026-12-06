@@ -9,6 +9,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.Process
+import android.os.SystemClock
 import android.provider.Settings
 import android.view.InputDevice
 import android.view.KeyEvent
@@ -17,9 +18,11 @@ import android.view.Surface
 import android.view.View
 import com.meta.spatial.core.Color4
 import com.meta.spatial.core.Entity
+import com.meta.spatial.core.PerformanceLevel
 import com.meta.spatial.core.Pose
 import com.meta.spatial.core.Quaternion
 import com.meta.spatial.core.SpatialFeature
+import com.meta.spatial.core.SpatialSDKExperimentalAPI
 import com.meta.spatial.core.Vector2
 import com.meta.spatial.core.Vector3
 import com.meta.spatial.okhttp3.OkHttpAssetFetcher
@@ -63,6 +66,9 @@ import hypnagogia.conflux.shared.SecureLink
 import hypnagogia.conflux.shared.VideoLink
 import java.io.File
 import java.util.Locale
+import java.util.concurrent.Executors
+import java.util.concurrent.ScheduledExecutorService
+import java.util.concurrent.TimeUnit
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.roundToInt
@@ -200,6 +206,19 @@ class ImmersiveActivity : AppSystemActivity(), SettingsHost {
     private var lastEvent = "none"
     private var ticks = 0
 
+    /** From [SettingsHost]: the battery of the headset as it was last read. */
+    override val battery = BatteryWatch()
+    private var batteryReader: BatteryReader? = null
+
+    /** From [SettingsHost]: how much of the processor this app uses. */
+    override val processor = ProcessorWatch()
+
+    /** The thread that reads the processor times. */
+    private var processorReads: ScheduledExecutorService? = null
+
+    /** What the headset made of the last request for a performance level, in words. */
+    private var performanceNote = ""
+
     // --- Start-up, in the order Spatial SDK calls it -----------------------
 
     override fun registerFeatures(): List<SpatialFeature> {
@@ -241,8 +260,16 @@ class ImmersiveActivity : AppSystemActivity(), SettingsHost {
                 "sound_pc=${QuestSettings.soundPc} sound_follows_input=${QuestSettings.soundFollowsInput} " +
                 "max_fps=${QuestSettings.maxFps} max_bitrate_kbps=${QuestSettings.maxBitrateKbps} " +
                 "lower_rate_without_input=${QuestSettings.lowerRateWithoutInput} " +
-                "frame_on=${QuestSettings.frameOn} frame_mm=${QuestSettings.frameMm}",
+                "frame_on=${QuestSettings.frameOn} frame_mm=${QuestSettings.frameMm} " +
+                "battery_in_header=${QuestSettings.batteryInHeader} battery_low_percent=${QuestSettings.batteryLowPercent} " +
+                "battery_warn_losing=${QuestSettings.batteryWarnLosing} battery_log=${QuestSettings.batteryLog} " +
+                "performance_level=${QuestSettings.performanceLevel}",
         )
+        guarded("battery reader") { batteryReader = BatteryReader(applicationContext) }
+        guarded("processor reader") { startProcessorReads() }
+        // The SDK has just asked for the high level. A lower one that was
+        // chosen in the settings is asked for after it.
+        if (QuestSettings.performanceLevel != QuestSettings.PERFORMANCE_HIGH) applyPerformance("start")
 
         for (id in InputDevice.getDeviceIds()) {
             val device = InputDevice.getDevice(id) ?: continue
@@ -351,6 +378,8 @@ class ImmersiveActivity : AppSystemActivity(), SettingsHost {
             step("settings entity=${entity.id} created hidden size_m=${SETTINGS_WIDTH_M}x$SETTINGS_HEIGHT_M")
         }
         sceneReady = true
+        // Once more, in case the headset takes the request only now.
+        if (QuestSettings.performanceLevel != QuestSettings.PERFORMANCE_HIGH) applyPerformance("scene ready")
         syncMonitors("scene ready")
         if (QuestSettings.settingsOpen) openSettings("start")
     }
@@ -382,6 +411,7 @@ class ImmersiveActivity : AppSystemActivity(), SettingsHost {
 
     override fun onDestroy() {
         handler.removeCallbacksAndMessages(null)
+        processorReads?.shutdownNow()
         Pcs.onChanged = null
         Pcs.onSwitched = null
         KeyForwarder.onScreenSwitch = null
@@ -1010,15 +1040,61 @@ class ImmersiveActivity : AppSystemActivity(), SettingsHost {
 
     /** Opens the page of Android about this app, where a phone keeps "Allow restricted settings". */
     override fun openAppInfo() {
+        startAppInfo()
+    }
+
+    private fun startAppInfo(): Boolean {
         step("opening the app info ${keyServiceState()}")
         val request = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))
-        openFirst(
+        return openFirst(
             "app info",
             handlersOf(request).filter { it.packageName == ANDROID_SETTINGS } + listOf(
                 ComponentName(ANDROID_SETTINGS, "$ANDROID_SETTINGS.applications.InstalledAppDetails"),
             ),
             data = request.data,
         )
+    }
+
+    /**
+     * From [SettingsHost]: opens the page of Android's settings that says
+     * how much of the battery each app used. Android requires a device to
+     * have it. Whether the headset shows it is not known before a test.
+     */
+    override fun openBatteryUsage(): Boolean {
+        step("opening the battery usage")
+        logSettingsApp()
+        val request = Intent(Intent.ACTION_POWER_USAGE_SUMMARY)
+        return openFirst(
+            "battery usage",
+            // After what the settings app itself answers with, the names this
+            // page has had in Android, in case the question finds nothing.
+            handlersOf(request).filter { it.packageName == ANDROID_SETTINGS } + listOf(
+                ComponentName(ANDROID_SETTINGS, "$ANDROID_SETTINGS.Settings\$PowerUsageSummaryActivity"),
+                ComponentName(ANDROID_SETTINGS, "$ANDROID_SETTINGS.fuelgauge.PowerUsageSummary"),
+            ),
+            data = null,
+            action = request.action,
+        )
+    }
+
+    /**
+     * From [SettingsHost]: opens the page of Android's settings about the
+     * battery use of this app. Should the headset not have it, the page
+     * about this app is opened, which has the entry "App battery usage".
+     */
+    override fun openAppBatteryUsage(): Boolean {
+        step("opening the battery usage of this app")
+        logSettingsApp()
+        val request = Intent(ACTION_APP_BATTERY_USAGE, Uri.parse("package:$packageName"))
+        val opened = openFirst(
+            "app battery usage",
+            handlersOf(request).filter { it.packageName == ANDROID_SETTINGS } + listOf(
+                ComponentName(ANDROID_SETTINGS, "$ANDROID_SETTINGS.fuelgauge.AdvancedPowerUsageDetailActivity"),
+            ),
+            data = request.data,
+            action = request.action,
+        )
+        return opened || startAppInfo()
     }
 
     /** The activities that answer [request], whoever they belong to. Logged, because the test cannot look. */
@@ -1038,27 +1114,34 @@ class ImmersiveActivity : AppSystemActivity(), SettingsHost {
     /**
      * Starts the first of [candidates] that the system accepts, and logs what
      * happened to each. An accepted start is no proof that the page is shown,
-     * so the user has the last word.
+     * so the user has the last word. Returns whether one was started.
      */
-    private fun openFirst(what: String, candidates: List<ComponentName>, data: Uri?) {
+    private fun openFirst(
+        what: String,
+        candidates: List<ComponentName>,
+        data: Uri?,
+        action: String? = Intent.ACTION_MAIN,
+    ): Boolean {
         for (component in candidates.distinct()) {
             try {
-                val intent = Intent(Intent.ACTION_MAIN).setComponent(component).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                val intent = Intent(action).setComponent(component).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 if (data != null) intent.setData(data)
                 startActivity(intent)
                 step("$what: started ${component.flattenToShortString()}")
-                return
+                return true
             } catch (e: Exception) {
                 step("$what: ${component.flattenToShortString()} refused: ${e.javaClass.simpleName}: ${e.message}")
             }
         }
         step("$what: nothing could be started")
+        return false
     }
 
     /**
-     * Logs which pages Android's settings app has for accessibility and for
-     * its start, once per run of the app. Their names differ between versions
-     * of Android, and the log is the only way to learn them from a headset.
+     * Logs which pages Android's settings app has for accessibility, for its
+     * start and for the battery, once per run of the app. Their names differ
+     * between versions of Android, and the log is the only way to learn them
+     * from a headset.
      */
     private fun logSettingsApp() {
         if (settingsAppLogged) return
@@ -1069,9 +1152,10 @@ class ImmersiveActivity : AppSystemActivity(), SettingsHost {
             step("$ANDROID_SETTINGS has ${activities.size} activities")
             val wanted = activities.filter {
                 it.name.contains("ccessib") || it.name.endsWith(".Settings") || it.name.contains("Homepage") ||
-                    it.name.contains("InstalledAppDetails")
+                    it.name.contains("InstalledAppDetails") || it.name.contains("ower") ||
+                    it.name.contains("attery") || it.name.contains("fuelgauge")
             }
-            for (activity in wanted.take(30)) {
+            for (activity in wanted.take(60)) {
                 step("$ANDROID_SETTINGS activity ${activity.name} exported=${activity.exported} enabled=${activity.enabled}")
             }
         }
@@ -1086,9 +1170,79 @@ class ImmersiveActivity : AppSystemActivity(), SettingsHost {
                 what.startsWith("image_") -> applyRates("settings")
                 // Every panel counts as moved, so that its place is stored now.
                 what.startsWith("keep_places") -> lastPlace.clear()
+                // So that a warning follows the settings at once.
+                what.startsWith("battery_") -> readBattery()
+                what.startsWith("performance_level") -> applyPerformance("settings")
             }
         }
         render()
+    }
+
+    /**
+     * Reads the processor times every five seconds on a thread of its own
+     * and hands each reading to the main thread.
+     */
+    private fun startProcessorReads() {
+        val reader = ProcessorReader()
+        val reads = Executors.newSingleThreadScheduledExecutor { run ->
+            Thread(run, "processor-read").apply { isDaemon = true }
+        }
+        processorReads = reads
+        reads.scheduleWithFixedDelay(
+            {
+                try {
+                    val sample = reader.read()
+                    handler.post {
+                        processor.take(sample, log = QuestSettings.batteryLog)?.let { RemoteLog.log("CPU", it) }
+                    }
+                } catch (e: Exception) {
+                    // Logged once, and no reading follows: an exception ends the schedule.
+                    RemoteLog.log("ERROR", "processor read failed: ${e.javaClass.name}: ${e.message}")
+                    throw e
+                }
+            },
+            0,
+            PROCESSOR_READ_MS,
+            TimeUnit.MILLISECONDS,
+        )
+    }
+
+    /**
+     * Asks the headset for the performance level of the settings. It is an
+     * experiment: whether the headset takes the request, and what the lower
+     * level saves, is for a test to show. The SDK marks the call as
+     * experimental as well.
+     */
+    @OptIn(SpatialSDKExperimentalAPI::class)
+    private fun applyPerformance(why: String) {
+        val level = when (QuestSettings.performanceLevel) {
+            QuestSettings.PERFORMANCE_LOW -> PerformanceLevel.SUSTAINED_LOW
+            else -> PerformanceLevel.SUSTAINED_HIGH
+        }
+        performanceNote = try {
+            val taken = spatial.setPerformanceLevel(level)
+            step("performance level asked=$level taken=$taken why=\"$why\"")
+            if (taken) "The headset took the request." else "The headset refused the request."
+        } catch (e: Exception) {
+            step("performance level asked=$level failed: ${e.javaClass.simpleName}: ${e.message} why=\"$why\"")
+            "The request failed."
+        }
+    }
+
+    /** From [SettingsHost]. */
+    override fun performanceAnswer(): String = performanceNote
+
+    /** Reads the battery and writes what the reading is worth to the log. */
+    private fun readBattery() {
+        val reader = batteryReader ?: return
+        val lines = battery.take(
+            reader.read(),
+            SystemClock.elapsedRealtime(),
+            lowPercent = QuestSettings.batteryLowPercent,
+            warnLosing = QuestSettings.batteryWarnLosing,
+            log = QuestSettings.batteryLog,
+        )
+        for (line in lines) RemoteLog.log("BATTERY", line)
     }
 
     // --- The control panel and the settings panel --------------------------
@@ -1154,6 +1308,8 @@ class ImmersiveActivity : AppSystemActivity(), SettingsHost {
     private val refresh = object : Runnable {
         override fun run() {
             ticks++
+            // Every two seconds, starting with the first run.
+            if (ticks % 4 == 1) guarded("battery") { readBattery() }
             guarded("refresh") {
                 learnMonitors()
                 if (ticks % 4 == 0) {
@@ -1619,6 +1775,9 @@ class ImmersiveActivity : AppSystemActivity(), SettingsHost {
         /** The settings app of Android itself, which the headset has but does not show in its menus. */
         const val ANDROID_SETTINGS = "com.android.settings"
 
+        /** The request for the battery use of one app. Android has it, and the SDK for apps does not name it. */
+        const val ACTION_APP_BATTERY_USAGE = "android.settings.VIEW_ADVANCED_POWER_USAGE_DETAIL"
+
         /** The name under which Android keeps whether an app may have settings such as an accessibility service. */
         const val OP_RESTRICTED_SETTINGS = "android:access_restricted_settings"
 
@@ -1638,6 +1797,7 @@ class ImmersiveActivity : AppSystemActivity(), SettingsHost {
         const val SETTINGS_HEIGHT_DP = 650f
 
         const val REFRESH_MS = 500L
+        const val PROCESSOR_READ_MS = 5_000L
         const val CAPTURE_ANSWER_MS = 1_000L
 
         /** A panel that moved by less than this, in metres or in parts of a turn, did not move. */

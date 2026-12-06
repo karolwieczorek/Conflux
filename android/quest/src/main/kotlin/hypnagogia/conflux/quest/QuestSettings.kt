@@ -141,6 +141,30 @@ object QuestSettings {
 
     const val LOWER_FPS = 1
 
+    // --- Battery -----------------------------------------------------------
+
+    /** Whether the header of the settings panel shows the battery also while nothing is wrong with it. */
+    var batteryInHeader by BooleanSetting("battery_in_header", true)
+
+    /** The level in percent from which the battery counts as low, zero for no such warning. */
+    var batteryLowPercent by IntSetting("battery_low_percent", 20)
+
+    /** Whether it is a warning when the headset is plugged in and loses charge all the same. */
+    var batteryWarnLosing by BooleanSetting("battery_warn_losing", true)
+
+    /** Whether the readings of the battery and of the processor go to the log. A warning goes there either way. */
+    var batteryLog by BooleanSetting("battery_log", true)
+
+    /**
+     * The performance the app asks of the headset: [PERFORMANCE_HIGH], which
+     * is what Spatial SDK asks for by itself, or [PERFORMANCE_LOW]. It is an
+     * experiment: what the lower one changes was not measured.
+     */
+    var performanceLevel by IntSetting("performance_level", PERFORMANCE_HIGH)
+
+    const val PERFORMANCE_HIGH = 0
+    const val PERFORMANCE_LOW = 1
+
     // --- Per PC ------------------------------------------------------------
 
     /** The monitors [endpoint] listed last, empty before it listed any. */

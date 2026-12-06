@@ -130,7 +130,10 @@ class VideoLink(private val label: String, private val endpoint: RemoteLog.Endpo
     private var socket: Socket? = null
 
     init {
-        thread(name = "video-link $label", isDaemon = true) { run() }
+        // The label comes first, because the system keeps the first fifteen
+        // characters of the name of a thread, and that is where an app reads
+        // which of its threads used the processor.
+        thread(name = "$label video-link", isDaemon = true) { run() }
     }
 
     /** Shows monitor number [monitor] of the PC on [surface]. */
@@ -335,7 +338,7 @@ class VideoLink(private val label: String, private val endpoint: RemoteLog.Endpo
             codec.start()
             // The parameter sets go in first, marked as configuration.
             queue(parameters, parameters.size, 0, MediaCodec.BUFFER_FLAG_CODEC_CONFIG, timeoutUs = 1_000_000)
-            output = thread(name = "video-output", isDaemon = true) { showPictures() }
+            output = thread(name = "$label video-out", isDaemon = true) { showPictures() }
         }
 
         fun decode(data: ByteArray, length: Int, timestampUs: Long, keyframe: Boolean) {
