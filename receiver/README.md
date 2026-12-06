@@ -14,15 +14,38 @@ The built program is `target\release\conflux-receiver.exe` and can also be start
 
 The firewall of the PC has to allow incoming connections to the receiver on private networks. Windows Firewall asks on the first run, and other firewalls need a rule of their own. The phone and the PC must be on the same network.
 
-The receiver listens on every network interface of the PC and does not ask who connects. Whoever can reach its port can control the PC and see its screen, and nothing is encrypted. Never open the port to the internet.
+The receiver listens on every network interface of the PC. It lets in only the devices that were paired with it, and everything it sends and receives is encrypted with TLS 1.3. The next section says how a device is paired. The port still does not belong on the internet: a private network such as Tailscale is the way to a PC elsewhere.
 
 | Option | Meaning |
 |---|---|
 | `--port PORT` | Port to listen on, 47800 by default |
 | `--dir DIR` | Directory for log files, `logs` by default |
+| `--data DIR` | Directory for the key of the receiver and the list of paired devices, `%LOCALAPPDATA%\Conflux` by default |
 | `--video-encoder NAME` | ffmpeg encoder for the image, `h264_nvenc` by default |
 
 Options go after `--`, for example `cargo run --release -- --port 47801`. If the receiver cannot start, for example because the port is taken, the window shows the reason.
+
+## Pairing
+
+A device connects only after it was paired with this receiver, and it stays paired for a week. The exchange is described in [docs/pairing-protocol.md](../docs/pairing-protocol.md).
+
+To pair a device:
+
+1. Press **Pair a device** in the window of the receiver. A window opens with a code of twelve characters in three groups, such as `ABCD-EFGH-2345`.
+2. Type the code into the app, at the PC it is to be paired with. Capital and small letters are the same, and the dashes can be left out.
+3. The window names the device once it is paired.
+
+The receiver pairs only while that window is open. The window closes by itself after five minutes, and every opening makes a new code, so a code lives for five minutes at most. One code pairs every device that types it in that time, so a phone and a headset can be paired in one go. Closing the window or making a new code disconnects nobody: a code matters only at the moment of pairing.
+
+After three wrong tries the code stops working. The window says so and where the last wrong try came from, and **New code** makes another. Nothing is paired until then. A wrong try is a proof made with a wrong code. A connection that ends before it sent a proof is not counted.
+
+**Paired devices** lists the devices with the day each was paired, how long its week still lasts, and when it last connected. **Remove** takes a device off the list and closes its connections at once. When the week of a device is over, the receiver closes its connections at that moment, and the device has to be paired again. Pairing a device again before that starts a new week.
+
+The first device of a PC has to be paired where the screen of the PC can be seen some other way, at the PC itself or through the client of a cloud PC. A device that is paired shows the screen, so the next one can be paired through it.
+
+The receiver makes a key of its own on its first start and keeps it, with the list of paired devices, in the directory named by `--data`. An app knows the receiver by that key. Deleting the files `receiver-key.der` and `receiver-certificate.der` there makes a new key on the next start, and every device then has to be paired again. Two receivers on one PC that use the same directory share the key and the list.
+
+A connection that is refused shows in the window under **Refused**, with the address it came from and the reason: the device is not paired, its pairing has ended, or it does not speak TLS, which is what an app from before v0.2.0 looks like. The log notes a refusal once and not again for a minute, because such a device keeps trying.
 
 ## Mouse and keyboard input
 
@@ -40,7 +63,7 @@ The receiver does not show or store which keys were pressed. Key messages are on
 
 Limitations:
 
-- Windows ignores injected input for windows of programs that run with higher privileges than the receiver, such as Task Manager, the On-Screen Keyboard or an administrator console. A receiver started as administrator reaches them. That has a price: whoever can reach the port of the receiver then controls those windows too, and the receiver has to be started that way by hand after every restart of the PC, with the UAC prompt confirmed at the PC itself.
+- Windows ignores injected input for windows of programs that run with higher privileges than the receiver, such as Task Manager, the On-Screen Keyboard or an administrator console. A receiver started as administrator reaches them. That has a price: every paired device then controls those windows too, and the receiver has to be started that way by hand after every restart of the PC, with the UAC prompt confirmed at the PC itself.
 - The secure desktop of the UAC prompt and the lock screen take no injected input and are not in the image, also for a receiver started as administrator. While one of them is up, the PC can be operated only at the PC.
 - The input does not reach the PC while the app is in the background, because the phone drops its connections then.
 
@@ -82,6 +105,8 @@ The title of the window names the version of the receiver, and the first line of
 The top of the window shows the connection:
 
 - **Address for the phone** is what to enter in the app. It is the address of the network interface this PC uses for outgoing traffic.
+- **Devices** has the buttons **Pair a device** and **Paired devices**, and says how many devices are paired and how many of them are connected.
+- **Refused** appears for a minute after a connection was turned away, with its address and the reason.
 - **Input** shows where the input connection comes from and for how long, or when and why it was lost.
 - **Image** shows who the image is sent to, what was asked for, and the current number of pictures per second and bit rate. A still screen shows zero, because nothing is sent then.
 - **Logs** shows the same for the log connection.
@@ -95,6 +120,6 @@ The event list shows everything the phone logged except movement, button and whe
 
 ## Log files
 
-Each run creates a file `logs\conflux-YYYYMMDD-HHMMSS.log` named after the local time. A line of the file is the receive time on the PC in milliseconds since the Unix epoch, a tab, and the line as received from the phone. Lines with `#` after the receive time are the receiver's own notes: its version and port at the start, connections and disconnections of the channels, and gaps in the numbering. Input itself is not written to the file.
+Each run creates a file `logs\conflux-YYYYMMDD-HHMMSS.log` named after the local time. A line of the file is the receive time on the PC in milliseconds since the Unix epoch, a tab, and the line as received from the phone. Lines with `#` after the receive time are the receiver's own notes: its version and port at the start, connections and disconnections of the channels, pairings, wrong tries, refused connections, and gaps in the numbering. Input itself is not written to the file, and neither is a pairing code or a key.
 
 The receiver reports a gap when the `seq` number of the next line is greater than the previous one plus one. A number lower than the previous one means the app was restarted and is not reported.

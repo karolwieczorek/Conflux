@@ -1,0 +1,384 @@
+//! The whole way of a connection, tried with a client that speaks TLS as an
+//! app does: who is let in, how a device is paired, and when it is cut off.
+
+use std::io::{self, Read, Write};
+use std::net::{Shutdown, TcpListener, TcpStream};
+use std::sync::{Arc, Mutex};
+use std::thread;
+use std::time::{Duration, Instant};
+
+use rustls::client::danger::{HandshakeSignatureValid, ServerCertVerified, ServerCertVerifier};
+use rustls::crypto::{CryptoProvider, verify_tls13_signature};
+use rustls::pki_types::{CertificateDer, PrivateKeyDer, PrivatePkcs8KeyDer, ServerName, UnixTime};
+use rustls::{ClientConfig, ClientConnection, DigitallySignedStruct};
+
+use crate::hub::{self, Hub, VERSION, lock, lock_gate, unix_now};
+use crate::secure::{self, Gate};
+use crate::trust::{self, Fingerprint, PAIRING_LASTS, ROLE_APP, ROLE_RECEIVER, Trust};
+
+const CODE: &str = "ABCDEFGH2345";
+const WAIT: Duration = Duration::from_secs(5);
+
+type ClientStream = rustls::StreamOwned<ClientConnection, TcpStream>;
+
+/// Takes the certificate of every receiver, as an app does before it is
+/// paired. The tests compare the certificate themselves.
+#[derive(Debug)]
+struct AnyReceiver(Arc<CryptoProvider>);
+
+impl ServerCertVerifier for AnyReceiver {
+    fn verify_server_cert(
+        &self,
+        _end_entity: &CertificateDer<'_>,
+        _intermediates: &[CertificateDer<'_>],
+        _server_name: &ServerName<'_>,
+        _ocsp_response: &[u8],
+        _now: UnixTime,
+    ) -> Result<ServerCertVerified, rustls::Error> {
+        Ok(ServerCertVerified::assertion())
+    }
+
+    fn verify_tls12_signature(
+        &self,
+        _message: &[u8],
+        _cert: &CertificateDer<'_>,
+        _dss: &DigitallySignedStruct,
+    ) -> Result<HandshakeSignatureValid, rustls::Error> {
+        Err(rustls::Error::General("only TLS 1.3 is spoken".to_string()))
+    }
+
+    fn verify_tls13_signature(
+        &self,
+        message: &[u8],
+        cert: &CertificateDer<'_>,
+        dss: &DigitallySignedStruct,
+    ) -> Result<HandshakeSignatureValid, rustls::Error> {
+        verify_tls13_signature(
+            message,
+            cert,
+            dss,
+            &self.0.signature_verification_algorithms,
+        )
+    }
+
+    fn supported_verify_schemes(&self) -> Vec<rustls::SignatureScheme> {
+        self.0.signature_verification_algorithms.supported_schemes()
+    }
+}
+
+/// A device with a key of its own.
+struct Device {
+    config: Arc<ClientConfig>,
+    fingerprint: Fingerprint,
+}
+
+impl Device {
+    fn new() -> Device {
+        let key = rcgen::KeyPair::generate().unwrap();
+        let certificate = rcgen::CertificateParams::new(vec!["conflux-device".to_string()])
+            .unwrap()
+            .self_signed(&key)
+            .unwrap();
+        let provider = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
+        let config = ClientConfig::builder_with_provider(Arc::clone(&provider))
+            .with_protocol_versions(&[&rustls::version::TLS13])
+            .unwrap()
+            .dangerous()
+            .with_custom_certificate_verifier(Arc::new(AnyReceiver(provider)))
+            .with_client_auth_cert(
+                vec![certificate.der().clone()],
+                PrivateKeyDer::Pkcs8(PrivatePkcs8KeyDer::from(key.serialize_der())),
+            )
+            .unwrap();
+        Device {
+            config: Arc::new(config),
+            fingerprint: trust::fingerprint(certificate.der()),
+        }
+    }
+
+    /// Opens a connection and returns it with the line the receiver answered.
+    fn connect(&self, port: u16) -> (ClientStream, String) {
+        let tcp = TcpStream::connect(("127.0.0.1", port)).unwrap();
+        tcp.set_read_timeout(Some(WAIT)).unwrap();
+        let connection = ClientConnection::new(
+            Arc::clone(&self.config),
+            ServerName::try_from("conflux").unwrap(),
+        )
+        .unwrap();
+        let mut stream = rustls::StreamOwned::new(connection, tcp);
+        stream.write_all(b"app=0.2.0 client=test\n").unwrap();
+        let answer = secure::read_line(&mut stream).unwrap();
+        (stream, answer)
+    }
+
+    /// Tries to pair with `code` and returns the reply of the receiver.
+    fn pair(&self, port: u16, receiver: &Fingerprint, code: &str) -> Vec<u8> {
+        let (mut stream, _) = self.connect(port);
+        let name = b"Test device, test client";
+        let mut request = secure::PAIR_MAGIC.to_vec();
+        request.push(name.len() as u8);
+        request.extend_from_slice(name);
+        request.extend_from_slice(&trust::proof(code, ROLE_APP, &self.fingerprint, receiver));
+        stream.write_all(&request).unwrap();
+        let mut reply = Vec::new();
+        let _ = stream.read_to_end(&mut reply);
+        reply
+    }
+}
+
+struct Server {
+    port: u16,
+    hub: Arc<Mutex<Hub>>,
+    gate: Arc<Mutex<Gate>>,
+    fingerprint: Fingerprint,
+}
+
+fn server(name: &str) -> Server {
+    let trust = Trust::load(&trust::tests::scratch_dir(name)).unwrap();
+    let config = secure::server_config(&trust).unwrap();
+    let fingerprint = trust.fingerprint;
+    let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let hub = Arc::new(Mutex::new(Hub::new(Box::new(io::sink()))));
+    let gate = Arc::new(Mutex::new(Gate::new(trust)));
+    hub::serve(listener, Arc::clone(&hub), Arc::clone(&gate), config);
+    Server {
+        port,
+        hub,
+        gate,
+        fingerprint,
+    }
+}
+
+impl Server {
+    fn open_window(&self) {
+        lock_gate(&self.gate).trust.open_window_with(CODE);
+    }
+
+    fn paired_device(&self) -> Device {
+        let device = Device::new();
+        self.open_window();
+        assert_eq!(
+            device.pair(self.port, &self.fingerprint, CODE)[0],
+            secure::PAIRED
+        );
+        lock_gate(&self.gate).trust.close_window();
+        device
+    }
+
+    fn notes(&self) -> Vec<String> {
+        lock(&self.hub)
+            .events
+            .iter()
+            .map(|event| event.message.clone())
+            .collect()
+    }
+}
+
+/// Waits until `done` holds, and fails when it never does.
+fn wait_for(what: &str, mut done: impl FnMut() -> bool) {
+    let started = Instant::now();
+    while !done() {
+        assert!(started.elapsed() < WAIT, "waited in vain for {what}");
+        thread::sleep(Duration::from_millis(20));
+    }
+}
+
+/// Whether the receiver ended the connection: the next read finds nothing
+/// more, or fails with something other than the wait running out.
+fn ended(stream: &mut ClientStream) -> bool {
+    let mut byte = [0u8; 1];
+    match stream.read(&mut byte) {
+        Ok(0) => true,
+        Ok(_) => false,
+        Err(error) => !matches!(
+            error.kind(),
+            io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut
+        ),
+    }
+}
+
+#[test]
+fn turns_away_a_device_that_is_not_paired() {
+    let server = server("flow-unknown");
+    let (mut stream, answer) = Device::new().connect(server.port);
+    assert_eq!(
+        answer,
+        format!("receiver={VERSION} paired=0 reason=unknown pairing=closed")
+    );
+    // It asks for the version of the receiver all the same, and gets nothing.
+    stream.write_all(b"CFXQ\x01").unwrap();
+    assert!(ended(&mut stream));
+    wait_for("the refusal", || {
+        lock_gate(&server.gate)
+            .refusals
+            .iter()
+            .any(|refusal| refusal.reason == "it is not paired")
+    });
+}
+
+#[test]
+fn turns_away_an_app_that_does_not_speak_tls() {
+    let server = server("flow-plain");
+    let mut old = TcpStream::connect(("127.0.0.1", server.port)).unwrap();
+    old.set_read_timeout(Some(WAIT)).unwrap();
+    old.write_all(b"CFXI\x02").unwrap();
+    let mut rest = Vec::new();
+    let _ = old.read_to_end(&mut rest);
+    wait_for("the refusal", || {
+        lock_gate(&server.gate)
+            .refusals
+            .iter()
+            .any(|refusal| refusal.reason.contains("does not speak TLS"))
+    });
+}
+
+#[test]
+fn pairs_with_the_code_and_then_lets_the_device_in() {
+    let server = server("flow-pair");
+    let device = Device::new();
+
+    // With the window closed even the right code pairs nothing.
+    assert_eq!(
+        device.pair(server.port, &server.fingerprint, CODE),
+        [secure::NOT_OPEN]
+    );
+
+    server.open_window();
+    let (_, answer) = device.connect(server.port);
+    assert!(
+        answer.ends_with("paired=0 reason=unknown pairing=open"),
+        "{answer}"
+    );
+
+    let reply = device.pair(server.port, &server.fingerprint, CODE);
+    assert_eq!(reply.len(), 41);
+    assert_eq!(reply[0], secure::PAIRED);
+    // The receiver proves in turn that it knows the code.
+    assert_eq!(
+        &reply[1..33],
+        &trust::proof(
+            CODE,
+            ROLE_RECEIVER,
+            &device.fingerprint,
+            &server.fingerprint
+        )
+    );
+    let ends_at = u64::from_le_bytes(reply[33..].try_into().unwrap());
+    assert!(ends_at > unix_now() + PAIRING_LASTS.as_secs() - 60);
+
+    let (mut stream, answer) = device.connect(server.port);
+    assert!(
+        answer.starts_with(&format!("receiver={VERSION} paired=1 ends={ends_at} kx=")),
+        "{answer}"
+    );
+    stream.write_all(b"CFXQ\x01").unwrap();
+    assert_eq!(
+        secure::read_line(&mut stream).unwrap(),
+        hub::info_line().trim_end()
+    );
+
+    // Another device is still turned away.
+    let (_, answer) = Device::new().connect(server.port);
+    assert!(answer.contains("paired=0"), "{answer}");
+    // The code is in no note of the receiver.
+    assert!(server.notes().iter().all(|note| !note.contains(CODE)));
+}
+
+#[test]
+fn stops_the_code_after_three_wrong_tries_and_counts_no_try_without_a_proof() {
+    let server = server("flow-wrong");
+    server.open_window();
+    let device = Device::new();
+
+    // A connection that begins to pair and sends no proof is not a try.
+    let (mut stream, _) = device.connect(server.port);
+    stream.write_all(&secure::PAIR_MAGIC).unwrap();
+    stream.conn.send_close_notify();
+    let _ = stream.flush();
+    let _ = stream.sock.shutdown(Shutdown::Both);
+    drop(stream);
+    wait_for("the note", || {
+        server
+            .notes()
+            .iter()
+            .any(|note| note.contains("sent no proof"))
+    });
+    assert_eq!(
+        lock_gate(&server.gate).trust.window().unwrap().wrong_tries,
+        0
+    );
+
+    let wrong = "ZZZZZZZZZZZZ";
+    for tries_left in [2, 1, 0] {
+        assert_eq!(
+            device.pair(server.port, &server.fingerprint, wrong),
+            [secure::WRONG_CODE, tries_left]
+        );
+    }
+    assert_eq!(
+        device.pair(server.port, &server.fingerprint, CODE),
+        [secure::STOPPED]
+    );
+    let (_, answer) = device.connect(server.port);
+    assert!(answer.contains("paired=0"), "{answer}");
+}
+
+#[test]
+fn closes_the_connections_of_a_device_that_is_removed() {
+    let server = server("flow-remove");
+    let device = server.paired_device();
+    let (mut stream, _) = device.connect(server.port);
+    stream.write_all(b"1\t2\t3\tNET\tconnected\n").unwrap();
+    wait_for("the log connection", || {
+        !lock(&server.hub).connections.is_empty()
+    });
+    assert_eq!(lock_gate(&server.gate).links_of(&device.fingerprint), 1);
+
+    {
+        let mut hub = lock(&server.hub);
+        let mut gate = lock_gate(&server.gate);
+        hub::remove_device(&mut hub, &mut gate, &device.fingerprint);
+    }
+    assert!(ended(&mut stream));
+    wait_for("the end of the connection", || {
+        lock_gate(&server.gate).links_of(&device.fingerprint) == 0
+    });
+    let (_, answer) = device.connect(server.port);
+    assert!(answer.contains("paired=0 reason=unknown"), "{answer}");
+}
+
+#[test]
+fn closes_the_connections_of_a_device_when_its_week_is_over() {
+    let server = server("flow-week");
+    let device = server.paired_device();
+    let (mut stream, _) = device.connect(server.port);
+    stream.write_all(b"1\t2\t3\tNET\tconnected\n").unwrap();
+    wait_for("the log connection", || {
+        !lock(&server.hub).connections.is_empty()
+    });
+
+    let week_ago = unix_now() - PAIRING_LASTS.as_secs();
+    lock_gate(&server.gate)
+        .trust
+        .set_paired_at(&device.fingerprint, week_ago);
+    // The watch looks every second.
+    assert!(ended(&mut stream));
+    wait_for("the note", || {
+        server
+            .notes()
+            .iter()
+            .any(|note| note.contains("has ended after a week"))
+    });
+    let (_, answer) = device.connect(server.port);
+    assert!(answer.contains("paired=0 reason=ended"), "{answer}");
+
+    // Pairing again starts a new week.
+    server.open_window();
+    assert_eq!(
+        device.pair(server.port, &server.fingerprint, CODE)[0],
+        secure::PAIRED
+    );
+    let (_, answer) = device.connect(server.port);
+    assert!(answer.contains("paired=1"), "{answer}");
+}

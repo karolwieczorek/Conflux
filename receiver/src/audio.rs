@@ -6,7 +6,6 @@
 //! nothing is captured while no client asks for sound.
 
 use std::io::{ErrorKind, Read, Write};
-use std::net::TcpStream;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{self, RecvTimeoutError, SyncSender};
 use std::sync::{Arc, Mutex};
@@ -16,6 +15,7 @@ use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use cpal::{FromSample, Sample, SampleFormat, SizedSample};
 
 use crate::hub::{self, Hub};
+use crate::secure::Stream;
 
 /// The first bytes of a sound connection.
 pub const MAGIC: [u8; 4] = *b"CFXA";
@@ -177,9 +177,7 @@ fn write_error(writer: &mut impl Write, message: &str) {
 }
 
 /// Serves one sound connection until the client closes it or the capture ends.
-pub fn run(mut stream: TcpStream, peer: &str, hub: &Mutex<Hub>) {
-    let _ = stream.set_nodelay(true);
-
+pub fn run(stream: &mut Stream, peer: &str, hub: &Mutex<Hub>) {
     let mut version = [0u8; 1];
     match stream.read_exact(&mut version) {
         Ok(()) if version[0] == VERSION => {}
@@ -189,7 +187,7 @@ pub fn run(mut stream: TcpStream, peer: &str, hub: &Mutex<Hub>) {
                  needs version {VERSION}",
                 version[0]
             );
-            write_error(&mut stream, &text);
+            write_error(stream, &text);
             hub::lock(hub).note(&text);
             return;
         }
@@ -204,7 +202,7 @@ pub fn run(mut stream: TcpStream, peer: &str, hub: &Mutex<Hub>) {
     let capture = match Capture::start(queue, Arc::clone(&dropped)) {
         Ok(capture) => capture,
         Err(text) => {
-            write_error(&mut stream, &text);
+            write_error(stream, &text);
             hub::lock(hub).note(&format!("sound for {peer} failed: {text}"));
             return;
         }
@@ -227,7 +225,7 @@ pub fn run(mut stream: TcpStream, peer: &str, hub: &Mutex<Hub>) {
                 stream.write_all(&samples_message(&samples))
             }
             Ok(Packet::Failed(text)) => {
-                write_error(&mut stream, &text);
+                write_error(stream, &text);
                 break text;
             }
             Err(RecvTimeoutError::Timeout) => stream.write_all(&[KEEP_ALIVE]),
