@@ -664,6 +664,11 @@ fn receive_logs(source: impl Read, peer: &str, hub: &Mutex<Hub>, cut: &Cut) {
                 }
                 continue;
             }
+            // A phone that is switched off or loses the network ends the
+            // connection without the goodbye of TLS.
+            Err(error) if error.kind() == ErrorKind::UnexpectedEof => {
+                break "the phone closed the connection".to_string();
+            }
             Err(error) => break error.to_string(),
         }
         if cut.is_set() {
