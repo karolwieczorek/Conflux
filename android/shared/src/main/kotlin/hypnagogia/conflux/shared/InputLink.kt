@@ -64,7 +64,8 @@ class InputLink(private val label: String, private val endpoint: RemoteLog.Endpo
     private var pingSentAtNanos = 0L
 
     init {
-        thread(name = "input-link $label", isDaemon = true) { run() }
+        // The label first, as in VideoLink.
+        thread(name = "$label input-link", isDaemon = true) { run() }
     }
 
     /** Ends the connection for good. The receiver releases what was held through it. */
@@ -137,8 +138,8 @@ class InputLink(private val label: String, private val endpoint: RemoteLog.Endpo
         lastError = null
         state = State.CONNECTED
         RemoteLog.log("INPUT", "connected $label to=$endpoint")
-        thread(name = "input-link-replies $label", isDaemon = true) { readReplies(socket) }
-        thread(name = "input-link-info $label", isDaemon = true) { askReceiver(socket) }
+        thread(name = "$label input-replies", isDaemon = true) { readReplies(socket) }
+        thread(name = "$label input-info", isDaemon = true) { askReceiver(socket) }
 
         var nextPingAt = SystemClock.elapsedRealtime()
         while (!closed && !socket.isClosed) {

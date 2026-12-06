@@ -70,7 +70,8 @@ class AudioLink(private val label: String, private val endpoint: RemoteLog.Endpo
     private var socket: Socket? = null
 
     init {
-        thread(name = "audio-link $label", isDaemon = true) { run() }
+        // The label first, as in VideoLink.
+        thread(name = "$label audio-link", isDaemon = true) { run() }
     }
 
     /** Turns the sound of this PC on or off. */

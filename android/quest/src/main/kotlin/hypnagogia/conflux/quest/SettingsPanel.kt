@@ -5,6 +5,10 @@ import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.SystemClock
 import android.text.InputType
+import android.text.SpannableString
+import android.text.Spanned
+import android.text.style.ForegroundColorSpan
+import android.text.style.RelativeSizeSpan
 import android.view.Gravity
 import android.view.View
 import android.widget.EditText
@@ -76,6 +80,12 @@ interface SettingsHost {
      * app, or failing that the page about this app, which leads there.
      */
     fun openAppBatteryUsage(): Boolean
+
+    /** How much of the processor this app uses, and which of its threads use it. */
+    val processor: ProcessorWatch
+
+    /** What the headset made of the last request for a performance level, empty before one was made. */
+    fun performanceAnswer(): String
 }
 
 /**
@@ -580,6 +590,11 @@ class SettingsPanel(context: Context, private val host: SettingsHost) : PanelRoo
         row("Battery saver of the headset", null, reported { battery.saverText() })
 
         heading("What uses the battery")
+        val processor = host.processor
+        val used = text("", 16f, TEXT)
+        updaters += { used.text = processor.percentText() }
+        row("Processor used by this app", { processor.percentDetail() }, used)
+        row("Where it goes", { processor.partsText() })
         row(
             "Usage by app",
             { usageNote ?: "Android counts how much of the battery each app used. The buttons open its pages for that." },
@@ -590,6 +605,22 @@ class SettingsPanel(context: Context, private val host: SettingsHost) : PanelRoo
             action("This app") {
                 usageNote = "The headset did not open that page.".takeUnless { host.openAppBatteryUsage() }
                 refresh()
+            },
+        )
+
+        heading("Save power")
+        row(
+            tagged("Performance asked of the headset", "[experimental]"),
+            {
+                listOf("Low lets the headset run its processor slower. What that saves is not measured.", host.performanceAnswer())
+                    .filter { it.isNotEmpty() }.joinToString(" ")
+            },
+            choice(
+                listOf("Low" to QuestSettings.PERFORMANCE_LOW, "High" to QuestSettings.PERFORMANCE_HIGH),
+                { QuestSettings.performanceLevel },
+            ) {
+                QuestSettings.performanceLevel = it
+                host.settingChanged("performance_level=$it")
             },
         )
 
@@ -714,8 +745,17 @@ class SettingsPanel(context: Context, private val host: SettingsHost) : PanelRoo
         )
     }
 
+    /** A title with a smaller word after it that says what kind of thing the row is. */
+    private fun tagged(title: String, tag: String): CharSequence {
+        val text = SpannableString("$title  $tag")
+        val from = text.length - tag.length
+        text.setSpan(RelativeSizeSpan(0.75f), from, text.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        text.setSpan(ForegroundColorSpan(ACCENT), from, text.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        return text
+    }
+
     /** A line of the page: a title, under it a detail that is kept up to date, and controls on the right. */
-    private fun row(title: String, detail: (() -> String)?, vararg controls: View) {
+    private fun row(title: CharSequence, detail: (() -> String)?, vararg controls: View) {
         val row = LinearLayout(context)
         row.gravity = Gravity.CENTER_VERTICAL
         row.setPadding(0, dp(8), 0, dp(8))
@@ -810,7 +850,7 @@ class SettingsPanel(context: Context, private val host: SettingsHost) : PanelRoo
         return view
     }
 
-    private fun text(label: String, size: Float, color: Int, bold: Boolean = false, mono: Boolean = false): TextView {
+    private fun text(label: CharSequence, size: Float, color: Int, bold: Boolean = false, mono: Boolean = false): TextView {
         val view = TextView(context)
         view.text = label
         view.textSize = size

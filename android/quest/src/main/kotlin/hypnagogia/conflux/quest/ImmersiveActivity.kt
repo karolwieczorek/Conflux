@@ -18,9 +18,11 @@ import android.view.Surface
 import android.view.View
 import com.meta.spatial.core.Color4
 import com.meta.spatial.core.Entity
+import com.meta.spatial.core.PerformanceLevel
 import com.meta.spatial.core.Pose
 import com.meta.spatial.core.Quaternion
 import com.meta.spatial.core.SpatialFeature
+import com.meta.spatial.core.SpatialSDKExperimentalAPI
 import com.meta.spatial.core.Vector2
 import com.meta.spatial.core.Vector3
 import com.meta.spatial.okhttp3.OkHttpAssetFetcher
@@ -64,6 +66,9 @@ import hypnagogia.conflux.shared.SecureLink
 import hypnagogia.conflux.shared.VideoLink
 import java.io.File
 import java.util.Locale
+import java.util.concurrent.Executors
+import java.util.concurrent.ScheduledExecutorService
+import java.util.concurrent.TimeUnit
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.roundToInt
@@ -205,6 +210,15 @@ class ImmersiveActivity : AppSystemActivity(), SettingsHost {
     override val battery = BatteryWatch()
     private var batteryReader: BatteryReader? = null
 
+    /** From [SettingsHost]: how much of the processor this app uses. */
+    override val processor = ProcessorWatch()
+
+    /** The thread that reads the processor times. */
+    private var processorReads: ScheduledExecutorService? = null
+
+    /** What the headset made of the last request for a performance level, in words. */
+    private var performanceNote = ""
+
     // --- Start-up, in the order Spatial SDK calls it -----------------------
 
     override fun registerFeatures(): List<SpatialFeature> {
@@ -248,9 +262,14 @@ class ImmersiveActivity : AppSystemActivity(), SettingsHost {
                 "lower_rate_without_input=${QuestSettings.lowerRateWithoutInput} " +
                 "frame_on=${QuestSettings.frameOn} frame_mm=${QuestSettings.frameMm} " +
                 "battery_in_header=${QuestSettings.batteryInHeader} battery_low_percent=${QuestSettings.batteryLowPercent} " +
-                "battery_warn_losing=${QuestSettings.batteryWarnLosing} battery_log=${QuestSettings.batteryLog}",
+                "battery_warn_losing=${QuestSettings.batteryWarnLosing} battery_log=${QuestSettings.batteryLog} " +
+                "performance_level=${QuestSettings.performanceLevel}",
         )
         guarded("battery reader") { batteryReader = BatteryReader(applicationContext) }
+        guarded("processor reader") { startProcessorReads() }
+        // The SDK has just asked for the high level. A lower one that was
+        // chosen in the settings is asked for after it.
+        if (QuestSettings.performanceLevel != QuestSettings.PERFORMANCE_HIGH) applyPerformance("start")
 
         for (id in InputDevice.getDeviceIds()) {
             val device = InputDevice.getDevice(id) ?: continue
@@ -359,6 +378,8 @@ class ImmersiveActivity : AppSystemActivity(), SettingsHost {
             step("settings entity=${entity.id} created hidden size_m=${SETTINGS_WIDTH_M}x$SETTINGS_HEIGHT_M")
         }
         sceneReady = true
+        // Once more, in case the headset takes the request only now.
+        if (QuestSettings.performanceLevel != QuestSettings.PERFORMANCE_HIGH) applyPerformance("scene ready")
         syncMonitors("scene ready")
         if (QuestSettings.settingsOpen) openSettings("start")
     }
@@ -390,6 +411,7 @@ class ImmersiveActivity : AppSystemActivity(), SettingsHost {
 
     override fun onDestroy() {
         handler.removeCallbacksAndMessages(null)
+        processorReads?.shutdownNow()
         Pcs.onChanged = null
         Pcs.onSwitched = null
         KeyForwarder.onScreenSwitch = null
@@ -1150,10 +1172,65 @@ class ImmersiveActivity : AppSystemActivity(), SettingsHost {
                 what.startsWith("keep_places") -> lastPlace.clear()
                 // So that a warning follows the settings at once.
                 what.startsWith("battery_") -> readBattery()
+                what.startsWith("performance_level") -> applyPerformance("settings")
             }
         }
         render()
     }
+
+    /**
+     * Reads the processor times every five seconds on a thread of its own
+     * and hands each reading to the main thread.
+     */
+    private fun startProcessorReads() {
+        val reader = ProcessorReader()
+        val reads = Executors.newSingleThreadScheduledExecutor { run ->
+            Thread(run, "processor-read").apply { isDaemon = true }
+        }
+        processorReads = reads
+        reads.scheduleWithFixedDelay(
+            {
+                try {
+                    val sample = reader.read()
+                    handler.post {
+                        processor.take(sample, log = QuestSettings.batteryLog)?.let { RemoteLog.log("CPU", it) }
+                    }
+                } catch (e: Exception) {
+                    // Logged once, and no reading follows: an exception ends the schedule.
+                    RemoteLog.log("ERROR", "processor read failed: ${e.javaClass.name}: ${e.message}")
+                    throw e
+                }
+            },
+            0,
+            PROCESSOR_READ_MS,
+            TimeUnit.MILLISECONDS,
+        )
+    }
+
+    /**
+     * Asks the headset for the performance level of the settings. It is an
+     * experiment: whether the headset takes the request, and what the lower
+     * level saves, is for a test to show. The SDK marks the call as
+     * experimental as well.
+     */
+    @OptIn(SpatialSDKExperimentalAPI::class)
+    private fun applyPerformance(why: String) {
+        val level = when (QuestSettings.performanceLevel) {
+            QuestSettings.PERFORMANCE_LOW -> PerformanceLevel.SUSTAINED_LOW
+            else -> PerformanceLevel.SUSTAINED_HIGH
+        }
+        performanceNote = try {
+            val taken = spatial.setPerformanceLevel(level)
+            step("performance level asked=$level taken=$taken why=\"$why\"")
+            if (taken) "The headset took the request." else "The headset refused the request."
+        } catch (e: Exception) {
+            step("performance level asked=$level failed: ${e.javaClass.simpleName}: ${e.message} why=\"$why\"")
+            "The request failed."
+        }
+    }
+
+    /** From [SettingsHost]. */
+    override fun performanceAnswer(): String = performanceNote
 
     /** Reads the battery and writes what the reading is worth to the log. */
     private fun readBattery() {
@@ -1720,6 +1797,7 @@ class ImmersiveActivity : AppSystemActivity(), SettingsHost {
         const val SETTINGS_HEIGHT_DP = 650f
 
         const val REFRESH_MS = 500L
+        const val PROCESSOR_READ_MS = 5_000L
         const val CAPTURE_ANSWER_MS = 1_000L
 
         /** A panel that moved by less than this, in metres or in parts of a turn, did not move. */

@@ -152,8 +152,18 @@ object QuestSettings {
     /** Whether it is a warning when the headset is plugged in and loses charge all the same. */
     var batteryWarnLosing by BooleanSetting("battery_warn_losing", true)
 
-    /** Whether the readings of the battery go to the log. A warning goes there either way. */
+    /** Whether the readings of the battery and of the processor go to the log. A warning goes there either way. */
     var batteryLog by BooleanSetting("battery_log", true)
+
+    /**
+     * The performance the app asks of the headset: [PERFORMANCE_HIGH], which
+     * is what Spatial SDK asks for by itself, or [PERFORMANCE_LOW]. It is an
+     * experiment: what the lower one changes was not measured.
+     */
+    var performanceLevel by IntSetting("performance_level", PERFORMANCE_HIGH)
+
+    const val PERFORMANCE_HIGH = 0
+    const val PERFORMANCE_LOW = 1
 
     // --- Per PC ------------------------------------------------------------
 
