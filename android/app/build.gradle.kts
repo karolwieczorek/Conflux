@@ -31,8 +31,9 @@ dependencies {
 }
 
 // Copies the debug APK after each build to the folder named by apk.copy.dir in
-// local.properties, for example a folder synced to the phone. Without the
-// property nothing is copied.
+// local.properties, for example a folder synced to the phone. The copy carries
+// the version in its name, so that a new version does not replace the one
+// before. Without the property nothing is copied.
 val apkCopyDir: String? = rootProject.file("local.properties")
     .takeIf { it.exists() }
     ?.inputStream()
@@ -43,6 +44,7 @@ if (!apkCopyDir.isNullOrBlank()) {
     val copyDebugApk = tasks.register<Copy>("copyDebugApk") {
         from(layout.buildDirectory.file("outputs/apk/debug/app-debug.apk"))
         into(apkCopyDir)
+        rename { "conflux-android-debug-v${android.defaultConfig.versionName}.apk" }
     }
     tasks.configureEach {
         if (name == "assembleDebug") finalizedBy(copyDebugApk)

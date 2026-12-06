@@ -56,15 +56,18 @@ dependencies {
     testImplementation("junit:junit:4.13.2")
 }
 
-// Copies the debug APK after each build to the folder named by apk.copy.dir in
-// local.properties, under a name of its own, next to the APK of the phone app.
-val apkCopyDir: String? = localProperties.getProperty("apk.copy.dir")
+// Copies the debug APK after each build to the folder named by
+// quest.apk.copy.dir in local.properties, under a name that carries the
+// version, so that a new version does not replace the one before. Without
+// that property it goes to the folder of the phone app, apk.copy.dir.
+val apkCopyDir: String? =
+    localProperties.getProperty("quest.apk.copy.dir") ?: localProperties.getProperty("apk.copy.dir")
 
 if (!apkCopyDir.isNullOrBlank()) {
     val copyDebugApk = tasks.register<Copy>("copyDebugApk") {
         from(layout.buildDirectory.file("outputs/apk/debug/quest-debug.apk"))
         into(apkCopyDir)
-        rename { "conflux-quest-debug.apk" }
+        rename { "conflux-quest-debug-v${android.defaultConfig.versionName}.apk" }
     }
     tasks.configureEach {
         if (name == "assembleDebug") finalizedBy(copyDebugApk)

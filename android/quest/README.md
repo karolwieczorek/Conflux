@@ -105,7 +105,7 @@ The client is the module `quest` of the Gradle project in [android](../README.md
 $env:JAVA_HOME = "$env:ProgramFiles\Android\Android Studio\jbr"; .\gradlew.bat :quest:assembleDebug
 ```
 
-The APK is created at `quest\build\outputs\apk\debug\quest-debug.apk`, about 63 MB, most of it the native library of the SDK. When `apk.copy.dir` is set in `local.properties`, every build copies it there as `conflux-quest-debug.apk`, next to the `app-debug.apk` of the phone app. The two apps have different application ids (`hypnagogia.conflux.quest` and `hypnagogia.conflux.mouseprobe`) and install side by side.
+The APK is created at `quest\build\outputs\apk\debug\quest-debug.apk`, about 63 MB, most of it the native library of the SDK. When `quest.apk.copy.dir` is set in `local.properties`, every build copies it there under a name with the version, as `conflux-quest-debug-v0.2.0.apk`. Without that line it goes to the folder of the phone app, `apk.copy.dir`. The two apps have different application ids (`hypnagogia.conflux.quest` and `hypnagogia.conflux.mouseprobe`) and install side by side.
 
 Tool versions: Meta Spatial SDK 0.15.0 (`meta-spatial-sdk`, `-toolkit` and `-vr` from Maven Central), `minSdk` and `targetSdk` 34 as in the samples of the SDK, and otherwise those of the phone app: Android Gradle Plugin 9.5.2, Gradle 9.6.0, `compileSdk` 37.2.
 

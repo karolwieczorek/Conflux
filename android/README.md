@@ -12,7 +12,7 @@ $env:JAVA_HOME = "$env:ProgramFiles\Android\Android Studio\jbr"; .\gradlew.bat a
 
 The APK is created at `app\build\outputs\apk\debug\app-debug.apk`. In Android Studio, open the `android` folder and choose `Build > Generate App Bundles or APKs > Generate APKs`.
 
-To have every build copy the APK somewhere else, for example to a folder synced to the phone, add `apk.copy.dir=<folder>` to `local.properties`. Backslashes and colons in the path are written with a backslash in front, as in `sdk.dir`.
+To have every build copy the APK somewhere else, for example to a folder synced to the phone, add `apk.copy.dir=<folder>` to `local.properties`. The copy is named after the version, as `conflux-android-debug-v0.2.1.apk`, so a new version does not replace the one before, and old ones stay until they are deleted by hand. Two builds of the same version do replace each other. The APK of the Quest client goes to the folder named by `quest.apk.copy.dir`, and to that of the phone app when there is no such line. Backslashes and colons in the path are written with a backslash in front, as in `sdk.dir`.
 
 Tool versions: Android Gradle Plugin 9.5.2 with built-in Kotlin support, Gradle 9.6.0, `minSdk` 29, `compileSdk` 37.2. The lowest Android version is 10, the first with TLS 1.3, which every connection uses.
 
