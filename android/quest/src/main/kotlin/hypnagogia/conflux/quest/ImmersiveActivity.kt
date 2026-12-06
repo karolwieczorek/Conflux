@@ -59,6 +59,7 @@ import hypnagogia.conflux.shared.KeyForwarder
 import hypnagogia.conflux.shared.Pc
 import hypnagogia.conflux.shared.Pcs
 import hypnagogia.conflux.shared.RemoteLog
+import hypnagogia.conflux.shared.SecureLink
 import hypnagogia.conflux.shared.VideoLink
 import java.io.File
 import java.util.Locale
@@ -1197,6 +1198,8 @@ class ImmersiveActivity : AppSystemActivity(), SettingsHost {
             // The marked PC is the one the mouse and the keyboard are for.
             text.append(if (isInputTarget(pc)) "> " else "  ")
             text.append("PC ").append(pc.number).append("  ").append(pc.endpoint).append('\n')
+            // In the last day of a pairing this line says when it ends.
+            text.append("    pairing: ").append(SecureLink.describe(pc.endpoint)).append('\n')
             text.append("    input: ").append(pc.input.state)
             if (pc.input.roundTripMs >= 0) text.append("  ").append("%.1f".format(pc.input.roundTripMs)).append(" ms")
             pc.input.lastError?.let { text.append("  ").append(it) }

@@ -2,6 +2,8 @@
 
 The client for the Quest 3, built with [Meta Spatial SDK](https://developers.meta.com/horizon/documentation/spatial-sdk/). It belongs to stages 6 to 8 of [ROADMAP.md](../../ROADMAP.md), and [docs/spatial-client-brief.md](../../docs/spatial-client-brief.md) is its starting point.
 
+**Version 0.2.0 was built and has not been run.** It protects the connections: every one of them is TLS 1.3, and the headset has to be paired with the receiver of a PC before it gets anything from it. It works only with a receiver of v0.2.0, and a receiver of v0.2.0 only with it. What a test of it should look at is in [the test of v0.2.0](#the-test-of-v020).
+
 **Versions 0.1.0 to 0.1.2 were run on a Quest 3**, on 2026-11-25. In v0.1.2 two monitor panels, the mouse, the keyboard, the moving of panels and the sound of the PC work. What the tests showed is in the [brief](../../docs/spatial-client-brief.md#what-the-tests-of-the-client-showed).
 
 **Version 0.1.8 was run on a Quest 3**, on 2026-12-05. It puts a frame around the screens of the PC that has the input. The frame is made of plain objects of the scene, the first in this client that are not panels, and it works: it shows, and it changes with the input. The first build showed that a monitor that is not 16:9 stood in a 16:9 panel, its picture stretched. The second build gives the panel the shape of its monitor, and that works too. [The test](#the-test-of-v018) is at the end.
@@ -33,6 +35,7 @@ A column on the left chooses the page. The panel is worked with a controller or 
 
 - **Connections** lists the joined PCs, each with the state of its connection, the round trip of the last ping and the version of its receiver. **Leave** ends the connections to that PC. Below are the field that joins a PC by its address, and the addresses joined before, each with **Join** and **Forget**.
 - **A page for every joined PC**, named PC 1, PC 2 and so on:
+  - **Pairing**: how the headset stands with the receiver of that PC, the field for the code that the receiver shows, with **Pair**, and **Unpair**, which makes the headset forget that receiver. The section [Pairing](#pairing) says more.
   - **Monitors**: a switch for each monitor the PC has. A monitor that is on gets a panel and a stream, and one that is off costs nothing. The first monitor of a newly joined PC is shown at once, and when the PC has listed its monitors, all of them are switched on. After that the choice is kept for that PC.
   - **Mouse and keyboard**: makes this PC the one that gets the input. One PC has it at a time, so switching it on for one switches it off for the other. With every switch off no PC gets the input.
   - **Sound of this PC**: plays its sound. One PC is heard at a time. With a receiver from before v0.1.2 the page says that the receiver sends no sound.
@@ -41,7 +44,16 @@ A column on the left chooses the page. The panel is worked with a controller or 
 - **Image**: the highest frame rate and bit rate asked of the PCs, and **Lower rate**, which asks for one picture per second from the monitors of a PC that does not have the input.
 - **About**: the versions, the PC that gets the logs, and how many log lines were lost.
 
-In the column, next to the name of a PC, `input` and `sound` say which PC has them.
+In the column, next to the name of a PC, `input` and `sound` say which PC has them, `not paired` marks a PC the headset is not paired with, and `pair again` one whose pairing ends within a day.
+
+### Pairing
+
+A receiver lets in only the devices that are paired with it. The headset is paired with every PC by itself, and a pairing lasts a week. How pairing works for the user is described for the phone app in the [README of the Android project](../README.md#pairing), and for the receiver in [its README](../../receiver/README.md#pairing). In the headset it is the same with these differences:
+
+- The code is typed on the page of the PC in the settings, into the field under **Pairing**. The field is worked like the field for the address of a PC, with the keyboard of the headset. A keyboard connected to the headset does not reach the panels, so it cannot type the code yet.
+- The control panel has a line `pairing:` for every PC. It says for how long the headset is paired, or why it is not, and in the last day of a pairing when it ends.
+- The first pairing of a PC needs its screen, which the headset does not show before it is paired: at the PC itself, or for a cloud PC through its own client. To pair again before the week is over, the code can be read in the headset, on the screen of the PC that is still paired.
+- While the headset is not paired with the PC that gets its logs, the logs wait in the headset and are sent after pairing.
 
 ### Input
 
@@ -126,6 +138,18 @@ The headset is not connected by cable, so the logs sent to the receiver are the 
 An uncaught exception is written to a file on the headset and sent as `CRASH` lines on the next start, so after a crash the app has to be started once more. A crash inside the native library of the SDK leaves no such record; the last `QUEST` line then shows how far the start got.
 
 As everywhere in the project, a key that types a character is logged without saying which one.
+
+## The test of v0.2.0
+
+The app and the receiver were tried against each other on a PC, with the TLS of Java in place of that of the headset. What only the headset can show:
+
+1. **Does the headset make its key?** After the start the control panel should say `pairing: not paired with this PC` for every PC. A line about a key that could not be made means that the key store of Android refused, and its text says how.
+2. **Does TLS come up between the headset and the receiver?** If it does not, the line `input:` of the PC carries the error of the headset, and the window of the receiver shows under **Refused** what it made of the try. Both texts are worth writing down, because the logs of the headset do not reach the PC before it is paired.
+3. **Does it pair?** With **Pair a device** pressed in the window of the receiver, type the code into the page of the PC and press **Pair**. The page should say `Last try: paired for 6 d 23 h`, the connections should come up within a second, and the window of the receiver should name the headset.
+4. **What does the receiver say afterwards?** **Paired devices** in its window lists the headset with the version of the app and the key exchange it got. The log has the lines `PAIR key ready`, `PAIR tried ... result=Paired` and `PAIR standing ... paired=true kx=...`, sent once the headset is paired.
+5. **Is working as quick as before?** The round trip of the input, the pictures per second, and the time a monitor takes to appear after it is switched on in the settings, which is when a new connection is opened.
+
+Installing this version switches the key service off, as every update does, and the three steps that turn it on are needed again.
 
 ## The test of v0.1.8
 

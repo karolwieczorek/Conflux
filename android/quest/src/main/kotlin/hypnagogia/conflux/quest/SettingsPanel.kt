@@ -15,7 +15,9 @@ import hypnagogia.conflux.shared.KeyForwarder
 import hypnagogia.conflux.shared.Pc
 import hypnagogia.conflux.shared.Pcs
 import hypnagogia.conflux.shared.RemoteLog
+import hypnagogia.conflux.shared.SecureLink
 import java.util.Locale
+import kotlin.concurrent.thread
 
 /** What the settings panel asks of the activity, which owns the panels, the input and the sound. */
 interface SettingsHost {
@@ -84,6 +86,9 @@ class SettingsPanel(context: Context, private val host: SettingsHost) : PanelRoo
 
     /** Bring the texts and the switches of the page up to date. */
     private val updaters = ArrayList<() -> Unit>()
+
+    /** What the last try to pair with a PC came to, in words. */
+    private val pairingResults = HashMap<RemoteLog.Endpoint, String>()
 
     init {
         orientation = VERTICAL
@@ -174,6 +179,8 @@ class SettingsPanel(context: Context, private val host: SettingsHost) : PanelRoo
             item.addView(marks)
             updaters += {
                 marks.text = listOfNotNull(
+                    "not paired".takeIf { SecureLink.standing(pc.endpoint)?.paired == false },
+                    "pair again".takeIf { SecureLink.endsSoon(pc.endpoint) },
                     "input".takeIf { host.isInputTarget(pc) },
                     "sound".takeIf { host.isSoundOn(pc) },
                 ).joinToString(" · ")
@@ -239,6 +246,36 @@ class SettingsPanel(context: Context, private val host: SettingsHost) : PanelRoo
 
     private fun buildPc(pc: Pc) {
         row("PC ${pc.number} · ${pc.endpoint}", { connection(pc) })
+
+        heading("Pairing")
+        row(
+            "This headset and the receiver of this PC",
+            { pairingStatus(pc) },
+            action("Unpair") {
+                SecureLink.forget(pc.endpoint)
+                pairingResults[pc.endpoint] = "forgotten on this headset"
+                RemoteLog.log("QUEST", "unpaired pc=${pc.number}")
+                refresh()
+            },
+        )
+        // The code that the pairing window of the receiver shows. Small
+        // letters and missing dashes do no harm.
+        val code = EditText(context)
+        code.hint = "Code from the receiver, as ABCD-EFGH-2345"
+        code.isSingleLine = true
+        code.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS or
+            InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS
+        code.textSize = 17f
+        code.typeface = Typeface.MONOSPACE
+        code.setTextColor(TEXT)
+        code.setHintTextColor(MUTED)
+        val pairRow = LinearLayout(context)
+        pairRow.gravity = Gravity.CENTER_VERTICAL
+        pairRow.setPadding(0, dp(6), 0, dp(6))
+        pairRow.addView(code, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
+        pairRow.addView(action("Pair") { pair(pc, code) })
+        content.addView(pairRow, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+        content.addView(line(), LayoutParams(LayoutParams.MATCH_PARENT, dp(1)))
 
         heading("Monitors")
         val monitors = QuestSettings.knownMonitors(pc.endpoint.toString())
@@ -453,7 +490,32 @@ class SettingsPanel(context: Context, private val host: SettingsHost) : PanelRoo
         row("Lines lost", null, lost)
     }
 
+    /** How this headset stands with the receiver of [pc], and what the last try to pair came to. */
+    private fun pairingStatus(pc: Pc): String =
+        SecureLink.describe(pc.endpoint).replaceFirstChar { it.uppercase() } +
+            (pairingResults[pc.endpoint]?.let { "\nLast try: $it" } ?: "")
+
+    /** Pairs with [pc], with the code in [field]. The code itself is never logged or shown again. */
+    private fun pair(pc: Pc, field: EditText) {
+        val typed = field.text.toString()
+        pairingResults[pc.endpoint] = "pairing"
+        refresh()
+        thread(name = "pair pc=${pc.number}", isDaemon = true) {
+            val result = SecureLink.pair(pc.endpoint, typed, SecureLink.PAIR_TIMEOUT_MS)
+            post {
+                pairingResults[pc.endpoint] = SecureLink.explain(result)
+                // A code that did not work is left in the field to be corrected.
+                if (result is SecureLink.PairResult.Paired) field.text.clear()
+                refresh()
+            }
+        }
+    }
+
     private fun connection(pc: Pc): String = buildString {
+        if (SecureLink.standing(pc.endpoint)?.paired == false) {
+            append("Not paired · the code of its receiver goes into the page of PC ").append(pc.number)
+            return@buildString
+        }
         if (pc.input.state == InputLink.State.CONNECTED) {
             append("Connected")
             if (pc.input.roundTripMs >= 0) append(String.format(Locale.ROOT, " · %.1f ms", pc.input.roundTripMs))
