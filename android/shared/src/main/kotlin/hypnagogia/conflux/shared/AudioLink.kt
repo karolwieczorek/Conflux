@@ -7,7 +7,6 @@ import android.os.SystemClock
 import java.io.BufferedInputStream
 import java.io.DataInputStream
 import java.io.IOException
-import java.net.InetSocketAddress
 import java.net.Socket
 import java.net.SocketTimeoutException
 import java.util.concurrent.TimeUnit
@@ -154,10 +153,8 @@ class AudioLink(private val label: String, private val endpoint: RemoteLog.Endpo
     /** Returns whether sound was being played before the connection ended. */
     private fun stream(): Boolean {
         var player: Player? = null
-        val connection = Socket()
+        val connection = SecureLink.open(endpoint, CONNECT_TIMEOUT_MS)
         try {
-            connection.tcpNoDelay = true
-            connection.connect(InetSocketAddress(endpoint.host, endpoint.port), CONNECT_TIMEOUT_MS)
             connection.soTimeout = SILENCE_LIMIT_MS
             socket = connection
             connection.getOutputStream().write(AudioProtocol.request())

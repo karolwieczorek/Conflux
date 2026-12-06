@@ -12,12 +12,12 @@ android {
 
     defaultConfig {
         applicationId = "hypnagogia.conflux.mouseprobe"
-        // Pointer capture exists since API 26.
-        minSdk = 26
+        // TLS 1.3, which every connection uses, exists since API 29.
+        minSdk = 29
         targetSdk = 37
         // The scheme is described in docs/versioning.md.
-        versionCode = 17
-        versionName = "0.1.7"
+        versionCode = 18
+        versionName = "0.2.0"
     }
 
     compileOptions {

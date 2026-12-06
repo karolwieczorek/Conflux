@@ -4,6 +4,7 @@ import android.app.Application
 import android.os.Build
 import hypnagogia.conflux.shared.KeyForwarder
 import hypnagogia.conflux.shared.Pcs
+import hypnagogia.conflux.shared.Protection
 import hypnagogia.conflux.shared.RemoteLog
 
 class QuestApp : Application() {
@@ -28,6 +29,9 @@ class QuestApp : Application() {
                 "manufacturer=\"${Build.MANUFACTURER}\" model=\"${Build.MODEL}\" " +
                 "android=${Build.VERSION.RELEASE} sdk=${Build.VERSION.SDK_INT}",
         )
+
+        // The key of this device has to be there before the first connection.
+        Protection.init(this, version, client = "quest", kind = "Quest client")
 
         // Joins the PCs that were joined when the app was last used.
         val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)

@@ -2,6 +2,7 @@ package hypnagogia.conflux.mouseprobe
 
 
 import hypnagogia.conflux.shared.Pcs
+import hypnagogia.conflux.shared.Protection
 import hypnagogia.conflux.shared.RemoteLog
 import android.app.Application
 import android.os.Build
@@ -24,6 +25,9 @@ class ProbeApp : Application() {
             "start app=$version manufacturer=\"${Build.MANUFACTURER}\" model=\"${Build.MODEL}\" " +
                 "android=${Build.VERSION.RELEASE} sdk=${Build.VERSION.SDK_INT}",
         )
+
+        // The key of this device has to be there before the first connection.
+        Protection.init(this, version, client = "phone", kind = "phone app")
 
         // Joins the PCs that were joined when the app was last used.
         Pcs.init(getSharedPreferences(PREFS, MODE_PRIVATE))

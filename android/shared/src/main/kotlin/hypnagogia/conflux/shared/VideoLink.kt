@@ -10,7 +10,6 @@ import android.view.Surface
 import java.io.BufferedInputStream
 import java.io.DataInputStream
 import java.io.IOException
-import java.net.InetSocketAddress
 import java.net.Socket
 import java.net.SocketTimeoutException
 import java.util.concurrent.TimeUnit
@@ -214,10 +213,8 @@ class VideoLink(private val label: String, private val endpoint: RemoteLog.Endpo
     /** Returns whether pictures were being shown before the stream ended. */
     private fun stream(wanted: Target): Boolean {
         var decoder: Decoder? = null
-        val connection = Socket()
+        val connection = SecureLink.open(endpoint, CONNECT_TIMEOUT_MS)
         try {
-            connection.tcpNoDelay = true
-            connection.connect(InetSocketAddress(endpoint.host, endpoint.port), CONNECT_TIMEOUT_MS)
             connection.soTimeout = SILENCE_LIMIT_MS
             socket = connection
             connection.getOutputStream()

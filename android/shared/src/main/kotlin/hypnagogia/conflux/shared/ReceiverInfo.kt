@@ -1,8 +1,6 @@
 package hypnagogia.conflux.shared
 
 import java.io.IOException
-import java.net.InetSocketAddress
-import java.net.Socket
 
 /**
  * What a receiver says about itself: its version and the versions of the
@@ -57,14 +55,17 @@ class ReceiverInfo(
         private fun series(version: String): List<String> = version.removePrefix("v").split('.').take(2)
 
         /**
-         * Asks the receiver at [endpoint]. Null when it does not answer, which
-         * is what a receiver from before v0.1.1 does. Blocks, so not for the
-         * main thread.
+         * Asks the receiver at [endpoint]. Null when it does not answer, or
+         * when this device is not paired with it. Blocks, so not for the main
+         * thread.
          */
         fun ask(endpoint: RemoteLog.Endpoint): ReceiverInfo? {
-            val socket = Socket()
+            val socket = try {
+                SecureLink.open(endpoint, CONNECT_TIMEOUT_MS)
+            } catch (_: IOException) {
+                return null
+            }
             return try {
-                socket.connect(InetSocketAddress(endpoint.host, endpoint.port), CONNECT_TIMEOUT_MS)
                 socket.soTimeout = ANSWER_TIMEOUT_MS
                 socket.getOutputStream().write(question())
                 val input = socket.getInputStream()

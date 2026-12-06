@@ -4,7 +4,6 @@ import android.os.SystemClock
 import java.io.EOFException
 import java.io.IOException
 import java.io.InputStream
-import java.net.InetSocketAddress
 import java.net.Socket
 import java.net.SocketTimeoutException
 import java.util.Locale
@@ -97,25 +96,25 @@ class InputLink(private val label: String, private val endpoint: RemoteLog.Endpo
     private fun run() {
         while (!closed) {
             state = State.CONNECTING
-            val socket = Socket()
+            var socket: Socket? = null
             var connected = false
             try {
-                socket.tcpNoDelay = true
-                socket.connect(InetSocketAddress(endpoint.host, endpoint.port), CONNECT_TIMEOUT_MS)
+                socket = SecureLink.open(endpoint, CONNECT_TIMEOUT_MS)
                 socket.soTimeout = REPLY_TIMEOUT_MS
                 socket.getOutputStream().write(InputProtocol.handshake())
                 connected = true
                 serve(socket)
             } catch (e: IOException) {
                 // The reply reader may already have recorded the real cause.
-                if (lastError == null) lastError = e.message ?: e.javaClass.simpleName
+                // That the device is not paired is always worth saying.
+                if (lastError == null || e is NotPairedException) lastError = e.message ?: e.javaClass.simpleName
             } finally {
                 lock.withLock {
                     accepting = false
                     queue.clear()
                 }
                 try {
-                    socket.close()
+                    socket?.close()
                 } catch (_: IOException) {
                 }
                 roundTripMs = -1f
