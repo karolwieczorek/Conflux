@@ -13,6 +13,7 @@ use chrono::{DateTime, Local};
 use rustls::ServerConfig;
 
 use crate::audio;
+use crate::desktop::Link;
 use crate::input::{self, Message};
 use crate::secure::{self, Cut, Gate, Stream};
 use crate::trust::{Attempt, Fingerprint, Standing};
@@ -103,6 +104,9 @@ pub struct Hub {
     pub last_image_end: Option<Disconnect>,
     /// The ffmpeg encoder used for the image.
     pub video_encoder: String,
+
+    /// The connection to the helper that shows the secure desktop.
+    pub desktop: Arc<Link>,
 }
 
 impl Hub {
@@ -127,6 +131,7 @@ impl Hub {
             image: None,
             last_image_end: None,
             video_encoder: video::DEFAULT_ENCODER.to_string(),
+            desktop: Link::none(),
         }
     }
 

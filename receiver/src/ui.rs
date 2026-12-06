@@ -7,6 +7,7 @@ use chrono::{DateTime, Local};
 use eframe::egui::{self, Color32, RichText};
 
 use crate::Receiver;
+use crate::desktop::Status;
 use crate::hub::{self, Connection, Disconnect, Hub};
 use crate::secure::Gate;
 
@@ -212,6 +213,9 @@ fn show_status(
     row(ui, "Image", |ui| {
         ui.add(egui::Label::new(image_text(hub, rates)).truncate());
     });
+    row(ui, "Secure desktop", |ui| {
+        show_secure_desktop(ui, receiver, hub)
+    });
     row(ui, "Logs", |ui| {
         let text = connection_text(
             hub.connections.first(),
@@ -274,6 +278,60 @@ fn show_status(
         );
     });
     ui.add_space(8.0);
+}
+
+/// The helper that shows the UAC prompt and the lock screen: where the
+/// receiver stands with it, and the buttons that put it on the PC and take
+/// it off.
+fn show_secure_desktop(ui: &mut egui::Ui, receiver: &Receiver, hub: &Hub) {
+    let view = hub.desktop.view();
+    if let Some(busy) = view.busy {
+        ui.label(format!("{busy}…"));
+        return;
+    }
+    let (install, remove, text) = match &view.status {
+        Status::Off => (None, false, RichText::new("–")),
+        Status::NotElevated => (
+            None,
+            false,
+            RichText::new(
+                "needs a receiver started as administrator. The UAC prompt and the lock \
+                 screen are not shown and take no input",
+            ),
+        ),
+        Status::NotInstalled => (
+            Some("Install"),
+            false,
+            RichText::new(
+                "not installed. With it the UAC prompt and the lock screen are shown in the image",
+            ),
+        ),
+        Status::Starting => (None, true, RichText::new("starting the helper…")),
+        Status::Ready => match &view.other_desktop {
+            Some(name) => (
+                None,
+                true,
+                RichText::new(format!("showing the desktop {name}"))
+                    .color(AMBER)
+                    .strong(),
+            ),
+            None => (None, true, RichText::new("ready").color(GREEN)),
+        },
+        Status::Failed(reason) => (
+            Some("Install again"),
+            true,
+            RichText::new(reason).color(RED),
+        ),
+    };
+    if let Some(label) = install
+        && ui.small_button(label).clicked()
+    {
+        hub.desktop.install(std::sync::Arc::clone(&receiver.hub));
+    }
+    if remove && ui.small_button("Remove").clicked() {
+        hub.desktop.remove(std::sync::Arc::clone(&receiver.hub));
+    }
+    ui.add(egui::Label::new(text).truncate());
 }
 
 fn show_events(ui: &mut egui::Ui, hub: &Hub) {
