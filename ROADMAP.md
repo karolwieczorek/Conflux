@@ -45,13 +45,14 @@ To begin with, logs are lines of text sent over TCP, and the PC address is typed
 - [ ] Allow reconnecting without leaving buttons pressed.
 - [ ] Describe how to run it and the limitations observed in tests on Windows 11.
 - [x] Let input from the phone work with the On-Screen Keyboard and Task Manager, which blocked it.
-- [ ] Show the UAC prompt in the image and let it be answered from the phone or the headset. Today it is not in the image and takes no input, so a question for administrator rights stops the work until it is answered at the PC.
+- [x] Show the UAC prompt in the image and let it be answered from the headset.
+- [ ] Try the UAC prompt and the lock screen from the phone, and on a second PC.
 
 **Done when:** the PC monitor shows that the mouse connected to the phone can point, click, drag and scroll. If the connection drops during a drag, the button is released. After capture is turned off, the mouse operates the phone again.
 
 Observed on Windows 11: the On-Screen Keyboard and Task Manager block the input sent from the phone, the mouse as well as the keyboard. Both run with higher privileges than the receiver, and Windows does not let a program inject input into the windows of a more privileged one. Starting the receiver as administrator removes the block: with it the input reached both, tried from the Quest 3 with receiver v0.1.2. The price is described in the [README of the receiver](receiver/README.md#mouse-and-keyboard-input).
 
-That is half of what the block was. The other half is the UAC prompt itself. Windows shows it on a desktop of its own, the secure desktop, which a program of the user does not see and cannot send input to, whatever its rights. A receiver started as administrator changes nothing there. The aim is to show the prompt and to answer it with the input of the headset, as Virtual Desktop and TeamViewer do. Moving the prompt off the secure desktop in the settings of Windows would lower the protection it gives and is not the way.
+That is half of what the block was. The other half is the UAC prompt itself. Windows shows it on a desktop of its own, the secure desktop, which a program of the user does not see and cannot send input to, whatever its rights. A receiver started as administrator changes nothing there. The aim was to show the prompt and to answer it with the input of the headset, as Virtual Desktop and TeamViewer do. Moving the prompt off the secure desktop in the settings of Windows would lower the protection it gives and is not the way.
 
 What is known about the way, from documentation and from how other programs do it:
 
@@ -62,7 +63,17 @@ What is known about the way, from documentation and from how other programs do i
 
 A probe tried the first three points on 2026-12-06, on Windows 11, and they hold. It is in [probes/secure-desktop](probes/secure-desktop/README.md) and is not part of the receiver. Started by a scheduled task of the system account, it put a process into the session of the user. When a UAC prompt came up, that process saw the input go to the secure desktop, attached a thread to it, moved the pointer there, and ffmpeg captured 30 pictures of it with Desktop Duplication in 1.4 seconds, as fast as on the ordinary desktop. Windows Graphics Capture failed there at once, with the error that a service does not exist. A second run the same day showed that it fails for the system account on the ordinary desktop too, so it is the account. That run also encoded what Desktop Duplication captured with NVENC, as the receiver does, reached the second monitor, and did all of it on the lock screen as well.
 
-So the way is open, and what is left is to build it into the receiver: a part that runs as the system account, and an image that changes its source while the prompt is up.
+It was built into the receiver the same day, as v0.2.2, and is described in the [README of the receiver](receiver/README.md#the-uac-prompt-and-the-lock-screen). The receiver stays the program of the user that it was. Beside it runs a helper, the same program as the system account, with no window and no network, which a scheduled task without a trigger starts when the receiver asks for it. While the input is on the secure desktop, the helper captures that desktop and injects the input there, and an image connection changes its source in the middle of the stream. The image protocol did not change: the apps had always answered new parameter sets with a new decoder.
+
+Settled on 2026-12-06:
+
+- Only a receiver that runs as administrator reaches the helper. A receiver that any program of the user could pose as must not reach something that answers a UAC prompt.
+- The file of the helper lies where only an administrator can write.
+- Nothing starts with Windows or at logon. The login screen after a restart of the PC is out of this, and stays with whatever showed it before.
+- Two gaps stay open and are described in the README of the receiver: ffmpeg in a directory the user can write to, and the list of paired devices there.
+- The capture of the secure desktop keeps sending pictures only on change, although a character typed into the password field then shows only with the next change. A constant 60 pictures per second would end that and was not wanted for something that is on screen so seldom.
+
+Tried on a Quest 3 on 2026-12-06, with the Quest client v0.2.6 and receiver v0.2.2. A UAC prompt and the password screen of the locked PC showed in the headset 0.5 to 0.8 seconds after they came up, on both monitors, and the pointer was in the picture. Two prompts were answered with the mouse and the keyboard of the headset, and the PC was locked and unlocked from it. The phone and a second PC were not part of that test.
 
 This stage does not cover image streaming, a physical keyboard, the Quest or ALVR integration.
 
@@ -169,7 +180,7 @@ The first test, described in [docs/quest-first-test.md](docs/quest-first-test.md
 
 The client that does is the [Quest client](android/quest/README.md), built with Meta Spatial SDK. In it a mouse and a keyboard connected to the headset operated the PC on 2026-11-25, with v0.1.1. The headset opened its own menu on the Windows key there too, until v0.1.5 kept the key from it with a key service, tried on 2026-11-26. What the tests showed is in [docs/spatial-client-brief.md](docs/spatial-client-brief.md#what-the-tests-of-the-client-showed) and in the README of the client. On 2026-12-06 the user confirmed, from working with the client, that shortcuts with the Windows key work and that the hands make a controller nearly unnecessary.
 
-What still needs a walk to the PC is the UAC prompt, the open item of stage 2.
+The UAC prompt, which still needed a walk to the PC then, is answered from the headset since receiver v0.2.2, as stage 2 tells.
 
 The setup used before, ALVR with SteamVR and Desktop+, streams frames rendered for VR, in which a desktop is sampled twice and text loses sharpness. The client shows the stream of the monitor itself. The delay of the image is measured as a number in stages 4 and 5, and is not compared with Virtual Desktop.
 
@@ -220,7 +231,7 @@ For measurements, here and in stage 5, we assume about 30–60 FPS for the deskt
 
 Before this stage the receiver took every connection that reached its port, and nothing was encrypted. The keys sent can spell a password, the image can show one, and whoever connects controls the PC. In the local network that reaches everyone in the network. To a PC elsewhere the connection runs through Tailscale, which encrypts it but does not tell the receiver which device is allowed.
 
-The number of this stage is not its place in the order. It can be done at any time, and it has to be done before the receiver answers the UAC prompt, the open item of stage 2, because such a receiver hands the whole PC to whoever reaches it.
+The number of this stage is not its place in the order. It can be done at any time, and it had to be done before the receiver answers the UAC prompt, an item of stage 2, because such a receiver hands the whole PC to whoever reaches it.
 
 It was built on 2026-12-06 and ran on both devices the same day: receiver v0.2.1, phone app and Quest client v0.2.3. The exchange is described in [docs/pairing-protocol.md](docs/pairing-protocol.md). The stage is closed for now, and what is left of it is the boxes below that are not ticked.
 

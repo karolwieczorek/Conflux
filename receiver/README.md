@@ -64,7 +64,7 @@ The receiver does not show or store which keys were pressed. Key messages are on
 Limitations:
 
 - Windows ignores injected input for windows of programs that run with higher privileges than the receiver, such as Task Manager, the On-Screen Keyboard or an administrator console. A receiver started as administrator reaches them. That has a price: every paired device then controls those windows too, and the receiver has to be started that way by hand after every restart of the PC, with the UAC prompt confirmed at the PC itself.
-- The secure desktop of the UAC prompt and the lock screen take no injected input and are not in the image, also for a receiver started as administrator. While one of them is up, the PC can be operated only at the PC.
+- The UAC prompt and the password screen of a locked PC take no injected input from the receiver itself, also when it was started as administrator. They take it through the helper described under [The UAC prompt and the lock screen](#the-uac-prompt-and-the-lock-screen). Without the helper the PC can be operated only at the PC while one of them is up.
 - The input does not reach the PC while the app is in the background, because the phone drops its connections then.
 
 ## Image
@@ -80,7 +80,7 @@ NVENC needs an NVIDIA driver that is recent enough for the ffmpeg in use. With a
 Limitations:
 
 - The receiver does not try another encoder by itself when the chosen one cannot start. It reports the error of ffmpeg to the app and in its window.
-- The secure desktop of the UAC prompt and the lock screen are not captured.
+- The UAC prompt and the password screen of a locked PC are captured only through the helper described under [The UAC prompt and the lock screen](#the-uac-prompt-and-the-lock-screen). Without it the image stands still while one of them is up.
 - Protected video shows up black.
 
 ## Sound
@@ -96,6 +96,54 @@ Limitations:
 - Of a playback device with more than two channels only front left and front right are sent.
 - When the default playback device changes, the receiver goes on with the one it started with until the client connects again.
 
+## The UAC prompt and the lock screen
+
+Windows shows the UAC prompt, and the password screen of a locked PC, on a desktop of their own, the secure desktop. A program of the user does not see that desktop and cannot send input to it, whatever its rights. Only the system account reaches it. The receiver therefore has a helper for it, which is installed once. Without the helper the image stands still while the secure desktop is up, and the question can be answered only at the PC.
+
+With the helper the prompt and the password screen are in the image, and the mouse and the keyboard of the device work on them. Tried on a Quest 3, both showed in the headset 0.5 to 0.8 seconds after they came up, and the ordinary image was back as fast. Two prompts were answered and the PC was unlocked from the headset.
+
+To install the helper:
+
+1. Start the receiver as administrator. Only such a receiver uses the helper.
+2. Press **Install** in the row **Secure desktop** of the window. The row says **ready** when the helper answers. No UAC prompt appears, because the receiver has the rights already.
+
+**Remove** in the same row takes the helper off the PC again.
+
+Install puts two things on the PC, and both stay until they are removed:
+
+- A copy of the receiver, `conflux-secure-desktop.exe`, in the directory `Conflux` inside the directory of Windows for programs, normally `C:\Program Files\Conflux`. Only an administrator can write there.
+- A scheduled task named **Conflux secure desktop**, which runs that copy as the system account. The task has no trigger, so nothing starts with Windows or at logon.
+
+The receiver runs the task when it starts. The copy then runs as the helper, in the session of the user, with no window and no network, and ends about three seconds after the receiver stopped watching it. While it runs:
+
+- It tells the receiver which desktop takes the input. The receiver notes every change in its log.
+- While that is another desktop than the ordinary one, an image connection stops its ffmpeg and takes the stream of an ffmpeg that the helper starts on that desktop. When the input is back, the ordinary capture starts again.
+- For the same time the receiver hands the input to the helper, which injects it from a thread attached to that desktop. On the ordinary desktop the receiver injects it itself, as without a helper.
+
+The two talk over a named pipe that only the system account and an elevated administrator can open. Before it sends anything, the receiver checks that the pipe belongs to the system account, which a program of the user that took the name of the pipe cannot arrange.
+
+A helper has to be of the same version as the receiver. After an update of the receiver the row says that the installed helper is another version, and **Install again** replaces it.
+
+The price is that every paired device can then answer a UAC prompt, and so has the rights of an administrator on this PC. That is the point of it, and it is the reason for pairing and for the rule that only an elevated receiver reaches the helper.
+
+Two gaps are known and left open. Both need a program that already runs as the user of the PC:
+
+- The helper starts the ffmpeg that the receiver found in `PATH`, and starts it as the system account. Where ffmpeg lies in a directory the user can write to, as after an installation for one user, a program of the user can put another file in its place. Installing ffmpeg where only an administrator can write closes this.
+- The list of paired devices is in a directory the user can write to, `%LOCALAPPDATA%\Conflux` by default. A program of the user can add a device to it, which the receiver lets in from its next start. This gap is as old as pairing and reaches further with the helper.
+
+Limitations:
+
+- The helper exists only while a receiver runs. The login screen after a restart of the PC is not shown.
+- On a still secure desktop ffmpeg hands a picture on only when the screen changes again. A character typed into the password field therefore shows when the next one is typed. Measured on the ordinary desktop, a change on a quiet screen left ffmpeg 140 to 828 ms late. Capturing with repeated pictures would end that, at a constant 60 pictures per second while the secure desktop is up, and was not chosen.
+- The helper asks Desktop Duplication for the monitor with the same number the receiver uses. On the PC it was tried on, with two monitors on one graphics card, the numbers agree. Where they do not, the secure desktop of another monitor is shown.
+- The helper uses the encoder the receiver was started with. Only NVENC was tried.
+- The keys are injected as physical keys, as everywhere. Which characters they type on the password screen depends on the keyboard layout that screen uses, which can be another one than that of the user.
+- When the helper cannot capture the secure desktop, the connection goes back to the ordinary capture, which stands still, and asks the helper again every five seconds.
+
+Locking a PC with Windows+L changes the desktop three times: the secure desktop for about a second, then the ordinary desktop with the wallpaper of the lock screen, then the secure desktop with the password field once the wallpaper is dismissed. The wallpaper is therefore in the image without the helper, and it took input from a receiver started as administrator.
+
+The helper writes a few lines to `secure-desktop-helper.log` next to its file: its starts, and how each of its captures and each stretch of input ended. The receiver writes the same to its own log. Neither holds a key. The line about a stretch of input holds the number of events, which on the password screen is close to the length of what was typed.
+
 ## Version
 
 The title of the window names the version of the receiver, and the first line of every log file does too. The app asks the receiver for it and shows it next to the PC, in the way described in [docs/info-protocol.md](../docs/info-protocol.md). What the numbers mean is in [docs/versioning.md](../docs/versioning.md).
@@ -109,6 +157,7 @@ The top of the window shows the connection:
 - **Refused** appears for a minute after a connection was turned away, with its address and the reason.
 - **Input** shows where the input connection comes from and for how long, or when and why it was lost.
 - **Image** shows who the image is sent to, what was asked for, and the current number of pictures per second and bit rate. A still screen shows zero, because nothing is sent then.
+- **Secure desktop** shows where the receiver stands with its helper for the UAC prompt and the lock screen: that it needs a receiver started as administrator, that the helper is not installed, that it is ready, or which desktop it is showing at the moment. The buttons **Install** and **Remove** are there.
 - **Logs** shows the same for the log connection.
 - **Phone** is the model and Android version reported by the app.
 - **Mouse capture** follows the capture state reported by the app.
@@ -120,6 +169,6 @@ The event list shows everything the phone logged except movement, button and whe
 
 ## Log files
 
-Each run creates a file `logs\conflux-YYYYMMDD-HHMMSS.log` named after the local time. A line of the file is the receive time on the PC in milliseconds since the Unix epoch, a tab, and the line as received from the phone. Lines with `#` after the receive time are the receiver's own notes: its version and port at the start, connections and disconnections of the channels, pairings, wrong tries, refused connections, and gaps in the numbering. Input itself is not written to the file, and neither is a pairing code or a key.
+Each run creates a file `logs\conflux-YYYYMMDD-HHMMSS.log` named after the local time. A line of the file is the receive time on the PC in milliseconds since the Unix epoch, a tab, and the line as received from the phone. Lines with `#` after the receive time are the receiver's own notes: its version and port at the start, connections and disconnections of the channels, pairings, wrong tries, refused connections, gaps in the numbering, and what happens around the secure desktop, which starts with `secure desktop`. Input itself is not written to the file, and neither is a pairing code or a key.
 
 The receiver reports a gap when the `seq` number of the next line is greater than the previous one plus one. A number lower than the previous one means the app was restarted and is not reported.
