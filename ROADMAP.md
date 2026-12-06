@@ -150,22 +150,24 @@ This stage does not cover the layout of screens in space, which is stage 8.
 
 - [x] Run the app of stage 5 on the Quest 3 as a flat panel and check what it gets there: the image, relative mouse movement, buttons, the wheel and keys.
 - [x] Display the stream of stage 4 as a flat screen in the headset and compare its legibility with Virtual Desktop.
-- [ ] Compare the delay of the image with Virtual Desktop.
-- [ ] Decide the role of ALVR: the base of the Quest client, or a source of parts for a client of our own.
-- [ ] Check that input sent through the phone works alongside the VR session.
-- [ ] Verify capturing a physical USB mouse and keyboard on the Quest 3 while the VR client is running, including system shortcuts.
-- [ ] Ensure capture, input release and connection recovery in a VR session.
-- [ ] Check operation without VR controllers when the PC is in another room.
+- [x] Decide the role of ALVR. It has none: the Quest client is one of our own and takes no part from ALVR.
+- [x] Verify capturing a physical USB mouse and keyboard on the Quest 3 while the VR client is running, the Windows key included.
+- [x] Check shortcuts with the Windows key, such as Windows+E, in the VR client.
+- [x] Ensure capture in a VR session: a click of the mouse gets it, and gets it back after the headset took it away.
+- [ ] Ensure input release and connection recovery in a VR session.
+- [x] Check operation without VR controllers when the PC is in another room. The hands do what a controller does, and a controller is hardly ever needed.
 
 **Done when:** the Windows desktop can be seen and operated in the headset with a mouse and keyboard, without reaching for the computer and without Virtual Desktop.
 
-The input can come from a mouse and keyboard connected to the Quest, or stay with the phone as a bridge. Which it is depends on what the Quest allows an app to capture.
+The input comes from a mouse and a keyboard connected to the Quest. The phone as a bridge for it was the other way. It was not needed and was not tried.
 
 The first test, described in [docs/quest-first-test.md](docs/quest-first-test.md), ran the unchanged app as a flat panel. The Quest lets it capture the mouse and the keyboard: relative movement, buttons, the wheel and keys reached the PC, Alt+Tab included. The Windows key reaches the PC too, but the headset also opens its own menu on it and ends the capture. The panel could be enlarged to 2000×1200 pixels, more than a monitor of 1920×1080, and the user found the text as legible as in Virtual Desktop. What a panel cannot do is show several screens placed freely in space.
 
-The client that does is to be built with Meta Spatial SDK. What is known for it, what is not, and a way to start are in [docs/spatial-client-brief.md](docs/spatial-client-brief.md).
+The client that does is the [Quest client](android/quest/README.md), built with Meta Spatial SDK. In it a mouse and a keyboard connected to the headset operated the PC on 2026-11-25, with v0.1.1. The headset opened its own menu on the Windows key there too, until v0.1.5 kept the key from it with a key service, tried on 2026-11-26. What the tests showed is in [docs/spatial-client-brief.md](docs/spatial-client-brief.md#what-the-tests-of-the-client-showed) and in the README of the client. On 2026-12-06 the user confirmed, from working with the client, that shortcuts with the Windows key work and that the hands make a controller nearly unnecessary.
 
-The existing ALVR + SteamVR + Desktop+ setup is the reference point for tests. ALVR streams frames rendered for VR, in which a desktop is sampled twice and text loses sharpness, so a stream of the monitor itself may suit desktops better. The comparison in this stage decides.
+What still needs a walk to the PC is the UAC prompt, the open item of stage 2.
+
+The setup used before, ALVR with SteamVR and Desktop+, streams frames rendered for VR, in which a desktop is sampled twice and text loses sharpness. The client shows the stream of the monitor itself. The delay of the image is measured as a number in stages 4 and 5, and is not compared with Virtual Desktop.
 
 ## 7. Comfortable work with one PC in VR
 
@@ -173,14 +175,18 @@ The existing ALVR + SteamVR + Desktop+ setup is the reference point for tests. A
 
 - [x] Display one and two PC monitors in the VR space.
 - [x] Play the sound of the PC in the headset.
-- [ ] Keep the monitors in place regardless of head movement.
-- [ ] Allow screens to be moved by a handle below the window, modelling the interaction on the Quest interface.
-- [ ] Give access to the work screens without having to keep restoring an interface that disappears.
-- [ ] Check stability and comfort during longer work.
+- [x] Keep the monitors in place regardless of head movement.
+- [x] Allow screens to be moved by a thin handle around the screen, with a hand or a controller.
+- [ ] Turn a screen and resize it by hand, modelling the interaction on the Quest interface.
+- [x] Check stability and comfort during longer work.
 
 **Done when:** it is possible to work comfortably on the monitors of one PC, operate them with the mouse and keyboard and change their position.
 
-The two ticked items were confirmed on a Quest 3 on 2026-11-25, with the [Quest client](android/quest/README.md) v0.1.2 and receiver v0.1.2. Two monitors of one PC stood in space as two panels, each fed by a decoder of its own, and the sound of the PC played next to them. A mouse and a keyboard connected to the headset operated the PC, and the user could grab the panels and move them. The details are in [docs/spatial-client-brief.md](docs/spatial-client-brief.md#what-the-tests-of-the-client-showed), and the sound is described in [docs/audio-protocol.md](docs/audio-protocol.md).
+The monitors, the sound and moving the screens were confirmed on a Quest 3 on 2026-11-25, with the [Quest client](android/quest/README.md) v0.1.2 and receiver v0.1.2. Two monitors of one PC stood in space as two panels, each fed by a decoder of its own, and the sound of the PC played next to them. A mouse and a keyboard connected to the headset operated the PC, and the user could grab the panels and move them. The details are in [docs/spatial-client-brief.md](docs/spatial-client-brief.md#what-the-tests-of-the-client-showed), and the sound is described in [docs/audio-protocol.md](docs/audio-protocol.md).
+
+On 2026-12-06 the user confirmed, from working with the client, that the monitors stay in place, that a thin handle around a screen moves it, and that stability and comfort are high in longer work. A screen cannot yet be turned beyond what grabbing it does, or resized by hand.
+
+The aim is eight to ten hours of work in the headset, and for that the settings of the client show the battery of the headset and how much of the processor the client uses, from v0.2.4 to v0.2.6 of 2026-12-06. What the first runs showed is in the [README of the client](android/quest/README.md#the-test-of-v024).
 
 ## 8. Multiple PCs and quick switching in VR
 
@@ -188,16 +194,21 @@ The two ticked items were confirmed on a Quest 3 on 2026-11-25, with the [Quest 
 
 The connections, the routing of input and the switch itself come from stage 5. This stage adds what needs the space of VR.
 
-- [ ] Bring the connections and the switching of stage 5 to the headset.
-- [ ] Display the monitors of the active PC in the main work area.
-- [ ] Display passive PCs as previews in chosen places in the space.
-- [ ] On a quick role swap, show the monitors of the new active PC in the same work area. Move the previously active PC to a preview.
-- [ ] Check in the headset that input reaches only the active PC, that buttons and keys are released on the previous one, and that a disconnected PC is handled.
-- [ ] Measure the cost of multiple streams in the headset and choose the quality parameters.
+The headset has no active PC and no preview. Every joined PC has a switch for each of its monitors, one for the mouse and the keyboard, and one for its sound. A monitor that is on is a panel of its own and stays where the user put it. One PC has the input at a time, and a frame marks its screens. Moving the input moves no screen.
 
-**Done when:** the user sees the screens of at least two computers, can swap their roles without setting the session up again by hand, and input reaches the right PC.
+- [x] Bring the connections and the switching of stage 5 to the headset.
+- [x] Show the monitors of several PCs at the same time, each as a panel of its own.
+- [x] Mark the screens of the PC that has the input.
+- [ ] Ask the monitors of a PC without the input for one picture per second, and try a lower resolution for them. The first is built as **Lower rate** and was not tried.
+- [ ] Check in the headset that input reaches only the PC that has it, that buttons and keys are released on the previous one, and that a disconnected PC is handled.
+- [x] Measure what the client costs the processor of the headset with two monitors of one PC.
+- [ ] Measure the cost of the streams of several PCs in the headset and choose the quality parameters.
 
-For measurements, here and in stage 5, we assume about 30–60 FPS for the desktop stream of the active computer and about 1 FPS for preview streams. For previews we will also test a lower resolution.
+**Done when:** the user sees the screens of at least two computers, can move the input from one to the other without setting the session up again by hand, and input reaches the right PC.
+
+The first three ticked items were confirmed on a Quest 3 on 2026-12-05, with the Quest client v0.1.8: three screens of two PCs stood in space, and the input moved to the other PC and back, with the frame following it. What the input did on the PCs was not part of that test. The processor was measured on 2026-12-06 with v0.2.6: the client kept 51 to 88% of one core busy, and the pictures of the two monitors took 2 to 3% and less than 1% of it. The pictures are decoded outside the app, so that is not in these numbers. The details are in the [README of the client](android/quest/README.md#the-test-of-v026).
+
+For measurements, here and in stage 5, we assume about 30–60 FPS for the desktop stream of the computer that has the input and about 1 FPS for the others. For those we will also test a lower resolution.
 
 ## 9. Protected connections
 
@@ -297,14 +308,11 @@ This stage does not protect against someone who already controls the PC, the pho
 ## Open decisions
 
 - The capture method, encoder, codec and transport of the image. Stage 4 decides.
-- The role of ALVR in the Quest client. Stage 6 decides.
-- Whether input in the headset comes from devices connected to the Quest or stays with the phone as a bridge. Stage 6 decides.
 - How a connection to the chosen PC is set up, beyond typing its address by hand.
 - The action that switches the active PC. Stage 5 decides it for the phone.
-- How the layout of the monitors behaves when the active PC changes in VR.
 - How a passive PC is kept ready for a switch. Stage 5 decides.
 - The target quality parameters, the number of simultaneous computers and how screens are anchored.
 
-We make each decision in the stage that provides the data needed to assess it. Settled so far: Kotlin for the Android app, Rust with egui for the Windows side, and TCP for input, whose round trip measured 4 to 7 ms while the mouse was moving.
+We make each decision in the stage that provides the data needed to assess it. Settled so far: Kotlin for the Android app, Rust with egui for the Windows side, and TCP for input, whose round trip measured 4 to 7 ms while the mouse was moving. For the headset: a client of our own, built with Meta Spatial SDK, with no part of ALVR, input from a mouse and a keyboard connected to the headset, and screens that keep their places when the input moves to another PC.
 
-Stages 2 to 4 work and each has a few open items, listed above. Stage 5, several PCs on Android, is under way: two PCs are connected at once and switched by touch, and the rest of its list is open. Stage 9, protected connections, works on the phone and on the Quest 3 and is closed for now, with a few items open.
+Stages 2 to 4 work and each has a few open items, listed above. Stage 5, several PCs on Android, is under way: two PCs are connected at once and switched by touch, and the rest of its list is open. Stages 6 to 8 run in the Quest client: the monitors of several PCs stand in space as panels, the sound of one PC plays, and a mouse and a keyboard connected to the headset operate the PC that has the input. Open there are releasing input and recovering a connection, turning and resizing a screen by hand, and measurements with several PCs. Stage 9, protected connections, works on the phone and on the Quest 3 and is closed for now, with a few items open.
