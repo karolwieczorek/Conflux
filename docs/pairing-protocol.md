@@ -144,10 +144,3 @@ For the code `ABCDEFGH2345`, an app fingerprint of the bytes 0 to 31 and a recei
 The code is not stretched, that is, not put through a slow function before the proof. A short code checked with a password-authenticated key exchange would close the last point altogether. Why it was not taken for now is in stage 9 of the roadmap.
 
 It does not hold against someone who already controls the PC, the phone or the headset. The receiver keeps its key in a file of the user, and whoever reads the files of that user has the PC anyway.
-
-## What was tried
-
-- The receiver against a client written with the same TLS library, in its own tests: the handshake with both certificates, the opening lines, pairing, wrong tries, a removed device and the end of a week.
-- The proofs of both sides against numbers computed with a third implementation.
-
-Not tried yet on a device: the handshake between the TLS of Android and the receiver, the key of an app in the key store of Android as the key of a TLS client, and which key exchange Android 14 and 15 get.

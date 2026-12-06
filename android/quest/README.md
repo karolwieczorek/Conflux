@@ -152,7 +152,7 @@ As everywhere in the project, a key that types a character is logged without say
 
 ## The test of v0.2.0
 
-The app and the receiver were tried against each other on a PC, with the TLS of Java in place of that of the headset. What only the headset can show:
+What the headset has to show:
 
 1. **Does the headset make its key?** After the start the control panel should say `pairing: not paired with this PC` for every PC. A line about a key that could not be made means that the key store of Android refused, and its text says how.
 2. **Does TLS come up between the headset and the receiver?** If it does not, the line `input:` of the PC carries the error of the headset, and the window of the receiver shows under **Refused** what it made of the try. Both texts are worth writing down, because the logs of the headset do not reach the PC before it is paired.
