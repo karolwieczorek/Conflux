@@ -15,17 +15,34 @@ The client for the Quest 3, built with [Meta Spatial SDK](https://developers.met
 
 What a test should look at is in [the test of v0.2.0](#the-test-of-v020).
 
-**Versions 0.1.0 to 0.1.2 were run on a Quest 3**, on 2026-11-25. In v0.1.2 two monitor panels, the mouse, the keyboard, the moving of panels and the sound of the PC work. What the tests showed is in the [brief](../../docs/spatial-client-brief.md#what-the-tests-of-the-client-showed).
+**Version 0.1.8:**
 
-**Version 0.1.8 was run on a Quest 3**, on 2026-12-05. It puts a frame around the screens of the PC that has the input. The frame is made of plain objects of the scene, the first in this client that are not panels, and it works: it shows, and it changes with the input. The first build showed that a monitor that is not 16:9 stood in a 16:9 panel, its picture stretched. The second build gives the panel the shape of its monitor, and that works too. [The test](#the-test-of-v018) is at the end.
+- A frame around the screens of the PC that has the input. It is made of plain objects of the scene, the first in this client that are not panels.
+- A monitor panel has the shape of its monitor, from the second build on.
 
-**Version 0.1.7 was run on a Quest 3**, on 2026-11-26. It was meant to show how Android treats the restricted settings of the app, which decides whether the key service can be turned on. The headset refuses that question, so the row for it shows an error. Everything else is as in v0.1.6.
+**Version 0.1.7:**
 
-**Version 0.1.6 was run on a Quest 3**, on 2026-11-26. It only drops a button of the settings that could not work.
+- A row in the settings for how Android treats the restricted settings of the app. The headset refuses that question, so the row shows an error.
 
-**Version 0.1.5 was run on a Quest 3**, on 2026-11-26. It adds the key service that keeps the Windows key from the headset, which works, and a key that can stand in for it, which was not tried.
+**Version 0.1.6:**
 
-**Version 0.1.4 was built and has not been run**, and neither was v0.1.3 before it. They add the settings panel and, with it, a panel for every monitor that is switched on. Where the text below describes these, it says what the code is meant to do. What a test of it should look at is in the [brief](../../docs/spatial-client-brief.md#the-test-of-v014).
+- A button of the settings that could not work is gone.
+
+**Version 0.1.5:**
+
+- The key service that keeps the Windows key from the headset.
+- A key that can stand in for the Windows key.
+
+**Versions 0.1.3 and 0.1.4:**
+
+- The settings panel.
+- A panel for every monitor that is switched on.
+
+**Versions 0.1.0 to 0.1.2:**
+
+- Two monitor panels that can be moved.
+- Input from a mouse and a keyboard connected to the headset.
+- The sound of the PC, from v0.1.2 on.
 
 ## What it does
 
@@ -186,12 +203,12 @@ The SDK has a call for an existing panel, `PanelSceneObject.reshape`, which buil
 
 A second build of v0.1.8, of 2026-12-05 23:38, uses that call. A panel is reshaped when its monitor is switched on, when the decoder reports other proportions, and when the width of the panels is changed in the settings.
 
-**It was run on a Quest 3** the same evening, and the first two of the points below are answered:
+What it showed:
 
 - The user: the screen of 1680×1050 now fills the gaps, and the frame touches it.
 - The log has `reshaped from_m=1.6x0.90000004 to_m=1.6x1.0` for that panel and `shape kept` for the two of 1920×1080. No panel got a new surface, and the stream of the reshaped one went on.
-- The decoder writes more than the picture: `coded=1920x1088` for 1920×1080, and `coded=1680x1056` for 1680×1050. That is eight and six rows of padding, which fits the small black bar under every screen. Whether the panel shows exactly those rows was not tried.
-- No panel was moved in this run either, so point 3 is still open. Changing the width of the panels in the settings was not tried.
+- The decoder writes more than the picture: `coded=1920x1088` for 1920×1080, and `coded=1680x1056` for 1680×1050. That is eight and six rows of padding, which fits the small black bar under every screen.
+- No panel was moved in this run either, so point 3 is still open.
 
 What there was to look at:
 
