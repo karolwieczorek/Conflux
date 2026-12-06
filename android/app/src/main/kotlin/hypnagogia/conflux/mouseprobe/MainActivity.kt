@@ -2,6 +2,7 @@ package hypnagogia.conflux.mouseprobe
 
 
 import hypnagogia.conflux.shared.CaptureView
+import hypnagogia.conflux.shared.CodeInput
 import hypnagogia.conflux.shared.InputLink
 import hypnagogia.conflux.shared.InputProtocol
 import hypnagogia.conflux.shared.KeyForwarder
@@ -867,6 +868,7 @@ class MainActivity : Activity(), InputManager.InputDeviceListener {
             textSize = 14f
             typeface = Typeface.MONOSPACE
         }
+        CodeInput.attach(codeField)
         return LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL

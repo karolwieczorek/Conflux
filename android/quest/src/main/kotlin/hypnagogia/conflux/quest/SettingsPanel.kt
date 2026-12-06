@@ -10,6 +10,7 @@ import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import hypnagogia.conflux.shared.CodeInput
 import hypnagogia.conflux.shared.InputLink
 import hypnagogia.conflux.shared.KeyForwarder
 import hypnagogia.conflux.shared.Pc
@@ -258,8 +259,8 @@ class SettingsPanel(context: Context, private val host: SettingsHost) : PanelRoo
                 refresh()
             },
         )
-        // The code that the pairing window of the receiver shows. Small
-        // letters and missing dashes do no harm.
+        // The code that the pairing window of the receiver shows. The field
+        // groups it and makes the letters capital ones as it is typed.
         val code = EditText(context)
         code.hint = "Code from the receiver, as ABCD-EFGH-2345"
         code.isSingleLine = true
@@ -269,6 +270,7 @@ class SettingsPanel(context: Context, private val host: SettingsHost) : PanelRoo
         code.typeface = Typeface.MONOSPACE
         code.setTextColor(TEXT)
         code.setHintTextColor(MUTED)
+        CodeInput.attach(code)
         val pairRow = LinearLayout(context)
         pairRow.gravity = Gravity.CENTER_VERTICAL
         pairRow.setPadding(0, dp(6), 0, dp(6))

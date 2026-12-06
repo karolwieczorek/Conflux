@@ -34,17 +34,28 @@ class PairingProofTest {
         assertNull(Pairing.normalize("ABCD-EFGH"))
         assertNull(Pairing.normalize("ABCD-EFGH-23456"))
         assertNull(Pairing.normalize(""))
-        // A character no code has is dropped, and what is left is too short.
-        assertNull(Pairing.normalize("ABCD-EFGH-2340"))
-        assertEquals(8, Pairing.typedLength("abcd-efgh-"))
-        // 0, O, 1 and I are in no code, so they count for nothing.
-        assertEquals(0, Pairing.typedLength("0O1I"))
+        // Every letter and digit is taken. Whether they are the code is for the receiver to say.
+        assertEquals("ABCDEFGH2340", Pairing.normalize("ABCD-EFGH-2340"))
+        assertEquals("O1I0O1I0O1I0", Pairing.normalize("o1i0-o1i0-o1i0"))
     }
 
     @Test
-    fun hasThirtyTwoCharactersWithoutLookalikes() {
-        assertEquals(32, Pairing.ALPHABET.toSet().size)
-        assertTrue("0O1I".none { it in Pairing.ALPHABET })
+    fun groupsTheCodeAsItIsTyped() {
+        assertEquals("", Pairing.format(""))
+        assertEquals("A", Pairing.format("a"))
+        assertEquals("ABCD", Pairing.format("abcd"))
+        // The dash comes with the character after it, and goes with it.
+        assertEquals("ABCD-E", Pairing.format("abcde"))
+        assertEquals("ABCD", Pairing.format("ABCD-"))
+        assertEquals("ABCD-EFGH-2", Pairing.format("ABCD-EFGH2"))
+        assertEquals("ABCD-EFGH-2345", Pairing.format("abcdefgh2345"))
+        // No more than a code has, however much is typed or pasted.
+        assertEquals("ABCD-EFGH-2345", Pairing.format("ABCD-EFGH-2345-6789"))
+        assertEquals("ABCD-EFGH-2345", Pairing.format(" abcd efgh 2345 "))
+        // What is already grouped stays as it is.
+        assertEquals("ABCD-EFGH-2345", Pairing.format(Pairing.format("abcdefgh2345")))
+        // Every letter and digit is taken.
+        assertEquals("0O1I", Pairing.format("0o1i"))
     }
 
     @Test

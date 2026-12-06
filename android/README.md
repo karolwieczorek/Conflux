@@ -55,7 +55,7 @@ The joined PCs are remembered, and the app joins them again when it is started.
 
 A receiver lets in only the devices that are paired with it, so the phone has to be paired with every PC once a week. Everything between the two then travels inside TLS 1.3. The exchange is described in [docs/pairing-protocol.md](../docs/pairing-protocol.md).
 
-To pair, press **Pair a device** in the window of the receiver, type the code it shows into the field under that PC, and touch **Pair**. A code has twelve characters, such as `ABCD-EFGH-2345`. Small letters and missing dashes do no harm. The line `pairing:` of the PC then says for how long it is paired, and its connections come up within a second.
+To pair, press **Pair a device** in the window of the receiver, type the code it shows into the field under that PC, and touch **Pair**. A code has twelve characters, such as `ABCD-EFGH-2345`. The field puts in the dashes and makes the letters capital ones as the code is typed, and ends at twelve characters. The line `pairing:` of the PC then says for how long it is paired, and its connections come up within a second.
 
 The same line says why a PC is not paired, and what the last try came to: a wrong code and how many tries are left, a receiver whose pairing window is closed, or a receiver that did not prove that it knows the code. The last one means that something may sit between the phone and the PC, when the code was typed correctly, and the answer to it is a new code.
 

@@ -75,7 +75,7 @@ An app does not go on, whatever the receiver answers, when the certificate of th
 
 The receiver pairs only while its pairing window is open. Opening the window makes a code, and closing it throws the code away. The window closes by itself after five minutes.
 
-A code has 12 characters out of these 32: `23456789ABCDEFGHJKLMNPQRSTUVWXYZ`. They are the digits and the capital letters without `0`, `O`, `1` and `I`. The receiver takes them from the random numbers of the system. It shows the code in three groups of four with dashes between them. The app turns small letters into capital ones and drops everything that is not one of the 32 characters before it uses the code.
+A code has 12 characters out of these 32: `23456789ABCDEFGHJKLMNPQRSTUVWXYZ`. They are the digits and the capital letters without `0`, `O`, `1` and `I`. The receiver takes them from the random numbers of the system. It shows the code in three groups of four with dashes between them. The app turns small letters into capital ones and drops dashes and spaces before it uses the code. It does not know which characters a code can have: it sends whatever twelve letters and digits were typed, and the receiver says whether they are the code.
 
 After `CFXP` the app sends:
 

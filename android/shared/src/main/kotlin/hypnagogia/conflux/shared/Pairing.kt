@@ -10,10 +10,12 @@ import javax.crypto.spec.SecretKeySpec
  * of the platform. Nothing here writes a code to a log.
  */
 object Pairing {
+    /**
+     * How many characters a code has. Which characters a receiver uses for
+     * one is its own business: the app sends the letters and digits that were
+     * typed, and the receiver says whether they are the code.
+     */
     const val CODE_LENGTH = 12
-
-    /** The characters of a code: digits and capital letters without 0, O, 1 and I. */
-    const val ALPHABET = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ"
 
     const val ROLE_APP = "app"
     const val ROLE_RECEIVER = "receiver"
@@ -32,18 +34,29 @@ object Pairing {
     private const val PROOF_LABEL = "Conflux pairing proof"
     private const val NAME_LIMIT_BYTES = 255
 
-    /**
-     * A code as the user typed it, made ready for the proof: small letters
-     * become capital ones, and dashes, spaces and everything else that is not
-     * a character of a code are dropped. Null when what is left is not a whole code.
-     */
-    fun normalize(typed: String): String? {
-        val code = typed.uppercase().filter { it in ALPHABET }
-        return code.takeIf { it.length == CODE_LENGTH }
-    }
+    private const val GROUP = 4
 
-    /** How many characters of a code are in [typed] so far, for the field that takes it. */
-    fun typedLength(typed: String): Int = typed.uppercase().count { it in ALPHABET }
+    /**
+     * The letters and digits of what the user typed, the letters as capital
+     * ones. Dashes, spaces and everything else are dropped.
+     */
+    private fun characters(typed: String): String =
+        typed.uppercase().filter { it in 'A'..'Z' || it in '0'..'9' }
+
+    /**
+     * What the field for the code shows for what was typed into it: capital
+     * letters and digits in groups of four with a dash between them, and no
+     * more than a code has. The dash comes with the first character of the
+     * next group, so that deleting needs no thought.
+     */
+    fun format(typed: String): String = characters(typed).take(CODE_LENGTH).chunked(GROUP).joinToString("-")
+
+    /**
+     * A code as the user typed it, made ready for the proof: without dashes
+     * and spaces, the letters as capital ones. Null when what is left does
+     * not have the length of a code.
+     */
+    fun normalize(typed: String): String? = characters(typed).takeIf { it.length == CODE_LENGTH }
 
     /** The SHA-256 of a certificate, which stands for the key in it. */
     fun fingerprint(certificate: ByteArray): ByteArray = MessageDigest.getInstance("SHA-256").digest(certificate)
