@@ -209,22 +209,42 @@ The number of this stage is not its place in the order. It can be done at any ti
 
 This is a plan. Nothing of it is built or tried.
 
+Settled on 2026-12-05:
+
+- Every connection uses TLS 1.3, and no cryptography of our own is written: a TLS library in the receiver, and the TLS that Android brings in the apps.
+- The lowest Android version of the phone app goes up to one that has TLS 1.3. Today it allows Android 8, which has none.
+- A device is paired by a code that the receiver shows in its window and the user types into the app. The receiver makes the code at random. A device needs it once for each receiver, and not for each connection: afterwards the two know each other by their keys.
+- A code is valid for a week to begin with, and for every device paired in that week. That is long enough not to send the user to the screen of the PC for each device, and short enough that a code that leaked does not stay good. The receiver shows it on request and can replace it at once.
+- After three wrong tries the receiver replaces the code with a new one.
+- No connection stays unprotected. That includes the question for the version of the receiver, which the app asks today before it knows the receiver.
+
+Settled on 2026-12-06:
+
+- The code is random and has 12 characters to begin with, and it is checked with an ordinary proof. Inside TLS each side shows the other a keyed hash, an HMAC, of the code together with the TLS keys of both ends. A proof that covers both keys cannot be passed on by a device in between. This needs nothing beyond HMAC-SHA-256, which Android has and which the TLS library of the receiver brings.
+- What 12 characters hold against, with 32 possible characters each, which is about 10^18 codes. A listener sees nothing of the code. Guessing by connecting is hopeless. A device that puts itself in between at the moment of pairing gets one proof from the app and can then try codes on its own computer, without the receiver noticing. That is estimated, not measured, at about two years for one strong graphics card, so at a week, the time a code is valid, for about a hundred of them. The protection against such a device is therefore the cost and not an impossibility. This was chosen knowingly, as a start.
+- The code is not stretched for now, that is, not put through a slow function such as PBKDF2 before the proof. Stretching would make every guess about a million times dearer, as four more characters would, at the price of a second at pairing, a number of rounds to choose and a salt. Either can be added later.
+- A short code checked with a password-authenticated key exchange, as TeamViewer does with SRP, is the step after this one and not part of this stage. It is taken up when the project has users, or when the interest in it grows, and the protection is worth its price. Today nothing is protected at all, so the plain way gives nearly all of the gain, and the exchange would only complicate it.
+- The code is typed. The receiver shows it in three groups of four characters, from an alphabet without characters that are easily taken for each other, such as 0 and O, or 1, I and l. The app takes capital and small letters alike and skips spaces and dashes.
+- The first version does without a physical keyboard for the field of the code. In the headset the code is typed the way the address of a PC is typed today. The keyboard is wanted and comes later.
+
 Choosing:
 
-- [ ] Take TLS 1.3 for every connection, and write no cryptography of our own: a TLS library in the receiver, and the TLS that Android brings in the apps.
-- [ ] Check that both build and connect: the library in the receiver with the Rust toolchain used here on Windows, and TLS 1.3 from the phone and from the Quest. The phone app allows Android 8, which has no TLS 1.3, so its lowest Android version goes up or it is settled what an older phone gets.
-- [ ] Decide how pairing proves both ends to each other. Either a code that the receiver shows and the user types into the app, or the same code shown on both for the user to compare. The first needs a way to check a short code that an eavesdropper cannot use to guess it.
-- [ ] Decide whether any connection may stay unprotected, for example the question for the version of the receiver, which the app asks before it knows the receiver. The aim is none.
+- [ ] Check that both build and connect: the library in the receiver with the Rust toolchain used here on Windows, and TLS 1.3 from the phone and from the Quest.
+- [ ] Write down exactly what the proof covers. That much is a design of our own, made of parts from libraries, so the user reads it before it is built.
+- [ ] Decide what a wrong try is and who can cause one. Three wrong tries replace the code, so someone in the network could keep replacing it and so keep the user from pairing. The receiver has to say in its window that this is happening. With a long code the limit is no longer what keeps a guesser out, so what is left of this question is the nuisance.
 
 Building:
 
 - [ ] Give the receiver a key of its own, made on its first start and kept, and every app one of its own, kept in the key store of Android.
 - [ ] Pair a device once. Afterwards the receiver and the device know each other by their keys and connect without a question.
+- [ ] After the first version, let the code be typed with a keyboard connected to the headset. Today the keys of such a keyboard reach the window of the activity and no panel, and the settings, where the field will be, are worked with a controller or a hand.
+- [ ] Make pairing possible without sitting at the PC. The code is on the screen of the PC, which a device that is not paired does not show yet. The first device of a PC is therefore paired where its screen can be seen some other way, at the PC itself or through the client of a cloud PC. A further device can read the code on a device that is paired already and shows that screen.
 - [ ] Refuse every connection from a device that is not paired, for all five kinds of connection: input, image, sound, the question for the version, and logs.
 - [ ] Put all five inside TLS. In the apps every connection is opened in the shared module, in five places, and in the receiver all arrive in one, so the change has few places to go.
 - [ ] List the paired devices in the window of the receiver and let one be removed there. Let the app forget a receiver.
 - [ ] Prefer the key exchange that resists a quantum computer, X25519 together with ML-KEM, where both ends have it, and fall back to X25519 where they do not. Show in the app and in the receiver which one a connection got.
 - [ ] Say plainly, on both sides, when a connection is refused and why: not paired, or a version too old.
+- [ ] Say in the app when the receiver did not prove that it knows the code. With the code typed correctly that is the sign of a device in between, and the code is then to be replaced in the receiver, which makes a guessed one worthless.
 - [ ] Never log a key or a pairing code.
 
 Measuring:
@@ -239,6 +259,13 @@ Every protocol changes, so an older app and an older receiver no longer work wit
 
 What is known, from documentation and with nothing tried: rustls, a TLS library for Rust, has the exchange with ML-KEM and can prefer it. Whether the TLS of Android offers it on Android 14 and 15 could not be confirmed, so the first version most likely ends with X25519 from the apps, encrypted and safe today and not proof against a quantum computer. The exchange with ML-KEM protects recorded traffic from being decrypted years later. What is missing here first is any protection at all.
 
+A short code of six to eight digits was the other way, and it needs a password-authenticated key exchange from a library on both sides. The libraries were looked at on 2026-12-06, in documentation and in source, with nothing built:
+
+- For Rust, `spake2` 0.4.0 and `srp` (0.6.0, and 0.7.0-rc.3 not yet released) say themselves that they were never audited. `opaque-ke` 4.0.1 was audited in 2021, in an older version, and has no counterpart for Android.
+- Android documents no such exchange of its own. Bouncy Castle 1.87 has SRP-6a and J-PAKE. No Rust library for J-PAKE was found.
+- `srp` 0.7.0-rc.3 and Bouncy Castle compute the shared secret alike and the session key and both proofs differently, so they work together only with formulas written by hand.
+- What is left is the same Rust library on both ends, compiled for Android, which brings native code and the NDK into apps that have neither. That is not worth a code shorter by four characters that is typed four times.
+
 This stage does not protect against someone who already controls the PC, the phone or the headset, and it does not cover the UAC prompt, which stays with stage 2.
 
 ## Open decisions
@@ -247,7 +274,7 @@ This stage does not protect against someone who already controls the PC, the pho
 - The role of ALVR in the Quest client. Stage 6 decides.
 - Whether input in the headset comes from devices connected to the Quest or stays with the phone as a bridge. Stage 6 decides.
 - How a connection to the chosen PC is set up, beyond typing its address by hand.
-- How a device is paired with a receiver, and whether any connection may stay unprotected. Stage 9 decides.
+- What exactly the proof of the code typed at pairing covers. Stage 9 decides.
 - The action that switches the active PC. Stage 5 decides it for the phone.
 - How the layout of the monitors behaves when the active PC changes in VR.
 - How a passive PC is kept ready for a switch. Stage 5 decides.
