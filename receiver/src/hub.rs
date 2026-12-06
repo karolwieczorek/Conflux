@@ -1,24 +1,35 @@
 //! What the receiver knows about the phone: the lines it sent, the log file
-//! they go to, the state of the input channel, and the TCP server behind them.
+//! they go to, the state of the input channel, and the server behind them,
+//! which lets in only the devices that are paired.
 
 use std::collections::VecDeque;
-use std::io::{BufRead, BufReader, Cursor, Read, Write};
+use std::io::{BufRead, BufReader, Cursor, ErrorKind, Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use chrono::{DateTime, Local};
+use rustls::ServerConfig;
 
 use crate::audio;
 use crate::input::{self, Message};
+use crate::secure::{self, Cut, Gate, Stream};
+use crate::trust::{Attempt, Fingerprint, Standing};
 use crate::video;
 
 /// How many events are kept for the window. The log file keeps everything.
 const MAX_EVENTS: usize = 2_000;
 
-/// How long a new connection may take to send the bytes that identify it.
+/// How long a new connection may take over the handshake and the bytes that
+/// identify it.
 const FIRST_BYTES_TIMEOUT: Duration = Duration::from_secs(5);
+
+/// How often the pairings are looked at for one whose week is over.
+const WATCH_INTERVAL: Duration = Duration::from_secs(1);
+
+/// How long a log connection waits for a line before it looks up.
+const LOG_WAIT: Duration = Duration::from_secs(1);
 
 /// The version of this receiver, without the `v` it is written with.
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -365,14 +376,32 @@ pub fn lock(hub: &Mutex<Hub>) -> MutexGuard<'_, Hub> {
     hub.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
-/// Accepts connections on a background thread, one more thread per phone.
-pub fn serve(listener: TcpListener, hub: Arc<Mutex<Hub>>) {
+/// Accepts connections on a background thread, one more thread per phone,
+/// and ends the connections of a device when its pairing ends.
+pub fn serve(
+    listener: TcpListener,
+    hub: Arc<Mutex<Hub>>,
+    gate: Arc<Mutex<Gate>>,
+    config: Arc<ServerConfig>,
+) {
+    {
+        let hub = Arc::clone(&hub);
+        let gate = Arc::clone(&gate);
+        thread::spawn(move || {
+            loop {
+                thread::sleep(WATCH_INTERVAL);
+                end_pairings(&hub, &gate, unix_now());
+            }
+        });
+    }
     thread::spawn(move || {
         for stream in listener.incoming() {
             match stream {
                 Ok(stream) => {
                     let hub = Arc::clone(&hub);
-                    thread::spawn(move || handle_client(stream, &hub));
+                    let gate = Arc::clone(&gate);
+                    let config = Arc::clone(&config);
+                    thread::spawn(move || handle_client(stream, &hub, &gate, &config));
                 }
                 Err(error) => lock(&hub).note(&format!("failed to accept a connection: {error}")),
             }
@@ -380,50 +409,233 @@ pub fn serve(listener: TcpListener, hub: Arc<Mutex<Hub>>) {
     });
 }
 
-fn handle_client(mut stream: TcpStream, hub: &Mutex<Hub>) {
-    let peer = stream
+/// Closes the open connections of every device whose week is over.
+fn end_pairings(hub: &Mutex<Hub>, gate: &Mutex<Gate>, now: u64) {
+    let mut ended = Vec::new();
+    {
+        let mut gate = lock_gate(gate);
+        for device in gate.trust.ended(now) {
+            let closed = gate.close_links(&device);
+            if closed > 0 {
+                let name = gate
+                    .trust
+                    .name_of(&device)
+                    .unwrap_or("a device")
+                    .to_string();
+                ended.push((name, closed));
+            }
+        }
+    }
+    for (name, closed) in ended {
+        lock(hub).note(&format!(
+            "the pairing of {name} has ended after a week: closed {closed} of its connections"
+        ));
+    }
+}
+
+/// Removes a device from the paired ones and closes its connections at once.
+pub fn remove_device(hub: &mut Hub, gate: &mut Gate, device: &Fingerprint) {
+    let name = gate.trust.name_of(device).unwrap_or("a device").to_string();
+    let closed = gate.close_links(device);
+    gate.trust.remove(device);
+    hub.note(&format!(
+        "{name} was removed from the paired devices: closed {closed} of its connections"
+    ));
+}
+
+pub fn lock_gate(gate: &Mutex<Gate>) -> MutexGuard<'_, Gate> {
+    gate.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
+pub fn unix_now() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|elapsed| elapsed.as_secs())
+        .unwrap_or(0)
+}
+
+/// Writes a refusal to the log, unless the same one was written a moment ago.
+fn refuse(hub: &Mutex<Hub>, gate: &Mutex<Gate>, peer: &str, reason: &str) {
+    let news = lock_gate(gate).refuse(peer, reason);
+    if news {
+        lock(hub).note(&format!("refused a connection from {peer}: {reason}"));
+    }
+}
+
+fn handle_client(tcp: TcpStream, hub: &Mutex<Hub>, gate: &Mutex<Gate>, config: &Arc<ServerConfig>) {
+    let peer = tcp
         .peer_addr()
         .map(|address| address.to_string())
         .unwrap_or_else(|_| "?".to_string());
 
-    // Everything arrives on the same port. Input, image, sound and info connections
-    // start with a magic number, a log connection with a line of text.
-    let mut first = [0u8; input::MAGIC.len()];
-    let _ = stream.set_read_timeout(Some(FIRST_BYTES_TIMEOUT));
-    if let Err(error) = stream.read_exact(&mut first) {
-        lock(hub).note(&format!("{peer} connected but sent nothing: {error}"));
+    // The first exchange is small and has to be quick, so nothing waits.
+    let _ = tcp.set_nodelay(true);
+    let _ = tcp.set_read_timeout(Some(FIRST_BYTES_TIMEOUT));
+    let _ = tcp.set_write_timeout(Some(FIRST_BYTES_TIMEOUT));
+    // A second handle on the connection, to close it from outside. Without
+    // it the connection could not be ended, so it is not taken.
+    let socket = match tcp.try_clone() {
+        Ok(socket) => socket,
+        Err(error) => {
+            lock(hub).note(&format!(
+                "a connection from {peer} failed to start: {error}"
+            ));
+            return;
+        }
+    };
+
+    let mut stream = match secure::accept(config, tcp) {
+        Ok(stream) => stream,
+        Err(reason) => return refuse(hub, gate, &peer, &reason),
+    };
+    let Some(device) = secure::device_of(&stream) else {
+        return refuse(hub, gate, &peer, "it showed no certificate");
+    };
+    // Every connection opens with a line from the device and one from the
+    // receiver, which says whether the device is paired.
+    let hello = match secure::read_line(&mut stream) {
+        Ok(hello) => hello,
+        Err(error) => {
+            return refuse(hub, gate, &peer, &format!("it sent no first line: {error}"));
+        }
+    };
+    let app = secure::value(&hello, "app").unwrap_or("?").to_string();
+    let key_exchange = secure::key_exchange(&stream);
+
+    let now = unix_now();
+    let (standing, pairing_open) = {
+        let mut gate = lock_gate(gate);
+        let standing = gate.trust.standing(&device, now);
+        if matches!(standing, Standing::Paired { .. }) {
+            gate.trust.seen(&device, now, &app, &key_exchange);
+        }
+        (standing, gate.trust.window_open())
+    };
+    let answer = match standing {
+        Standing::Paired { ends_at } => {
+            format!("receiver={VERSION} paired=1 ends={ends_at} kx={key_exchange}\n")
+        }
+        Standing::Ended | Standing::Unknown => format!(
+            "receiver={VERSION} paired=0 reason={} pairing={}\n",
+            if standing == Standing::Ended {
+                "ended"
+            } else {
+                "unknown"
+            },
+            if pairing_open { "open" } else { "closed" },
+        ),
+    };
+    if secure::send(&mut stream, answer.as_bytes()).is_err() {
         return;
     }
-    let _ = stream.set_read_timeout(None);
 
-    if first == input::MAGIC {
-        input::run(stream, &peer, hub);
-    } else if first == video::MAGIC {
-        video::run(stream, &peer, hub);
-    } else if first == audio::MAGIC {
-        audio::run(stream, &peer, hub);
-    } else if first == INFO_MAGIC {
-        answer_info(stream);
-    } else {
-        receive_logs(Cursor::new(first).chain(stream), &peer, hub);
+    // Everything arrives on the same port. Input, image, sound, info and
+    // pairing connections start with a magic number, a log connection with
+    // a line of text.
+    let mut first = [0u8; input::MAGIC.len()];
+    let paired = matches!(standing, Standing::Paired { .. });
+    if let Err(error) = stream.read_exact(&mut first) {
+        // A device that is not paired asks, hears no, and goes.
+        if paired {
+            lock(hub).note(&format!("{peer} connected but sent nothing: {error}"));
+        } else {
+            refuse(hub, gate, &peer, not_paired(&standing));
+        }
+        return;
     }
+
+    if first == secure::PAIR_MAGIC {
+        pair(&mut stream, &device, &peer, hub, gate, now);
+    } else if !paired {
+        refuse(hub, gate, &peer, not_paired(&standing));
+    } else {
+        let _ = stream.sock.set_read_timeout(None);
+        let _ = stream.sock.set_write_timeout(None);
+        let (link, cut) = lock_gate(gate).link(device, socket);
+        if first == input::MAGIC {
+            input::run(&mut stream, &peer, hub, &cut);
+        } else if first == video::MAGIC {
+            video::run(&mut stream, &peer, hub, &cut);
+        } else if first == audio::MAGIC {
+            audio::run(&mut stream, &peer, hub, &cut);
+        } else if first == INFO_MAGIC {
+            answer_info(&mut stream);
+        } else {
+            // A log connection only waits for lines, so it looks up now
+            // and then whether the receiver has ended it.
+            let _ = stream.sock.set_read_timeout(Some(LOG_WAIT));
+            receive_logs(Cursor::new(first).chain(&mut stream), &peer, hub, &cut);
+        }
+        lock_gate(gate).unlink(link);
+    }
+    secure::finish(&mut stream);
+}
+
+/// Why a device that is not paired is turned away, for the log and the window.
+fn not_paired(standing: &Standing) -> &'static str {
+    match standing {
+        Standing::Ended => "its pairing has ended, and it has to be paired again",
+        _ => "it is not paired",
+    }
+}
+
+/// Serves a connection that pairs a device. The code never reaches the log.
+fn pair(
+    stream: &mut Stream,
+    device: &Fingerprint,
+    peer: &str,
+    hub: &Mutex<Hub>,
+    gate: &Mutex<Gate>,
+    now: u64,
+) {
+    let (name, proof) = match secure::read_pairing(stream) {
+        Ok(request) => request,
+        Err(error) => {
+            // Without a proof this was no try, so it does not count as one.
+            lock(hub).note(&format!("{peer} began to pair and sent no proof: {error}"));
+            return;
+        }
+    };
+    let attempt = lock_gate(gate)
+        .trust
+        .try_pair(device, &name, &proof, peer, now);
+    let note = match &attempt {
+        Attempt::Paired { .. } => format!("paired a device from {peer}: {name}"),
+        Attempt::WrongCode { tries_left: 0 } => format!(
+            "wrong pairing code from {peer}. That was the third wrong try, so the code no \
+             longer works. Make a new code in the pairing window."
+        ),
+        Attempt::WrongCode { tries_left } => {
+            format!("wrong pairing code from {peer}, {tries_left} tries left")
+        }
+        Attempt::NotOpen => format!(
+            "{peer} tried to pair, and the pairing window is closed. Open it with the \
+             button Pair a device."
+        ),
+        Attempt::Stopped => format!(
+            "{peer} tried to pair with a code that had three wrong tries. Make a new code \
+             in the pairing window."
+        ),
+    };
+    lock(hub).note(&note);
+    let _ = secure::send(stream, &secure::pairing_reply(&attempt));
 }
 
 /// Tells the phone what this receiver is and ends the connection. It is not
 /// noted in the log, because the app asks on every connect.
-fn answer_info(mut stream: TcpStream) {
+fn answer_info(stream: &mut Stream) {
     // The byte after the magic number is the version of the question. There
     // is one so far, and a later one must still be content with this answer.
     let mut version = [0u8; 1];
-    let _ = stream.set_read_timeout(Some(FIRST_BYTES_TIMEOUT));
+    let _ = stream.sock.set_read_timeout(Some(FIRST_BYTES_TIMEOUT));
     if stream.read_exact(&mut version).is_ok() {
-        let _ = stream.write_all(info_line().as_bytes());
+        let _ = secure::send(stream, info_line().as_bytes());
     }
 }
 
 /// The answer to an info connection: the version of the receiver and of the
 /// protocols it speaks.
-fn info_line() -> String {
+pub fn info_line() -> String {
     format!(
         "receiver={VERSION} input={} image={} audio={}\n",
         input::VERSION,
@@ -432,17 +644,35 @@ fn info_line() -> String {
     )
 }
 
-fn receive_logs(source: impl Read, peer: &str, hub: &Mutex<Hub>) {
+/// Takes log lines until the connection ends. `cut` says whether the receiver
+/// ended it. It is looked at whenever the wait for a line runs out, and
+/// before a line is taken.
+fn receive_logs(source: impl Read, peer: &str, hub: &Mutex<Hub>, cut: &Cut) {
     lock(hub).connected(peer);
 
     let mut reader = BufReader::new(source);
     let mut line = Vec::new();
     let reason = loop {
-        line.clear();
         match reader.read_until(b'\n', &mut line) {
             Ok(0) => break "the phone closed the connection".to_string(),
             Ok(_) => {}
+            // Nothing came for a while, which is no fault. What was read of
+            // a line so far stays in `line` for the next round.
+            Err(error) if matches!(error.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut) => {
+                if cut.is_set() {
+                    break secure::ENDED_BY_RECEIVER.to_string();
+                }
+                continue;
+            }
+            // A phone that is switched off or loses the network ends the
+            // connection without the goodbye of TLS.
+            Err(error) if error.kind() == ErrorKind::UnexpectedEof => {
+                break "the phone closed the connection".to_string();
+            }
             Err(error) => break error.to_string(),
+        }
+        if cut.is_set() {
+            break secure::ENDED_BY_RECEIVER.to_string();
         }
         if line.last() == Some(&b'\n') {
             line.pop();
@@ -451,6 +681,7 @@ fn receive_logs(source: impl Read, peer: &str, hub: &Mutex<Hub>) {
             line.pop();
         }
         lock(hub).accept(&line);
+        line.clear();
     };
     lock(hub).disconnected(peer, &reason);
 }

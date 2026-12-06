@@ -8,6 +8,8 @@ Input travels over its own TCP connection, separate from the log connection, so 
 
 The receiver tells the two apart by the first four bytes. An input connection starts with the bytes `CFXI`. Anything else is a log connection, which starts with a line of text. The same port also takes the image connection of the [image protocol](image-protocol.md), which starts with `CFXV`, and the question of the [info protocol](info-protocol.md), which starts with `CFXQ`.
 
+Since v0.2.0 every connection runs inside TLS and opens with the two lines of the [pairing protocol](pairing-protocol.md), and only a paired device gets further. The four bytes and everything described here follow those lines.
+
 TCP was chosen because button presses and releases must arrive, and arrive in order. Both ends turn on `TCP_NODELAY`, so small messages are sent at once. Whether delays on Wi-Fi make a different transport necessary is to be judged from the round-trip times the app measures.
 
 ## Messages

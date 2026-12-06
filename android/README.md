@@ -12,16 +12,16 @@ $env:JAVA_HOME = "$env:ProgramFiles\Android\Android Studio\jbr"; .\gradlew.bat a
 
 The APK is created at `app\build\outputs\apk\debug\app-debug.apk`. In Android Studio, open the `android` folder and choose `Build > Generate App Bundles or APKs > Generate APKs`.
 
-To have every build copy the APK somewhere else, for example to a folder synced to the phone, add `apk.copy.dir=<folder>` to `local.properties`. Backslashes and colons in the path are written with a backslash in front, as in `sdk.dir`.
+To have every build copy the APK somewhere else, for example to a folder synced to the phone, add `apk.copy.dir=<folder>` to `local.properties`. The copy is named after the version, as `conflux-android-debug-v0.2.1.apk`, so a new version does not replace the one before, and old ones stay until they are deleted by hand. Two builds of the same version do replace each other. The APK of the Quest client goes to the folder named by `quest.apk.copy.dir`, and to that of the phone app when there is no such line. Backslashes and colons in the path are written with a backslash in front, as in `sdk.dir`.
 
-Tool versions: Android Gradle Plugin 9.5.2 with built-in Kotlin support, Gradle 9.6.0, `minSdk` 26, `compileSdk` 37.2.
+Tool versions: Android Gradle Plugin 9.5.2 with built-in Kotlin support, Gradle 9.6.0, `minSdk` 29, `compileSdk` 37.2. The lowest Android version is 10, the first with TLS 1.3, which every connection uses.
 
 The Gradle project has three modules:
 
 | Module | What it is |
 |---|---|
 | `app` | This app, for a phone: its screen, the accessibility service and the start-up |
-| `shared` | What this app and the Quest client have in common: the protocols, `InputLink`, `VideoLink`, `AudioLink`, `RemoteLog`, `ReceiverInfo`, `Pcs`, `KeyForwarder` with `KeyTracker`, and `CaptureView`. The unit tests are here |
+| `shared` | What this app and the Quest client have in common: the protocols, `SecureLink`, which opens every connection inside TLS and pairs, `InputLink`, `VideoLink`, `AudioLink`, `RemoteLog`, `ReceiverInfo`, `Pcs`, `KeyForwarder` with `KeyTracker`, and `CaptureView`. The unit tests are here |
 | `quest` | The client for the Quest 3 in Meta Spatial SDK, described in [quest/README.md](quest/README.md) |
 
 `assembleDebug` builds both apps, and `:app:assembleDebug` or `:quest:assembleDebug` one of them.
@@ -46,9 +46,24 @@ A further button opens the accessibility settings of the phone. It is shown only
 
 - **Join**, next to the address field, connects to the PC at the address entered as `host` or `host:port`. The default port is 47800. The PCs that are joined stay as they are.
 - **Joined** lists the PCs the app is connected to, each with the version of its receiver, the state of its input connection, the round trip of the last ping and the state of its image. **Leave** ends the connections to that PC only. **Control** makes it the active PC. **Logs** sends the logs of the app to that PC from then on; the PC that gets them is marked `(logs)`.
+- Under every joined PC is a field for the pairing code of its receiver, with **Pair** and **Unpair**. The next section says what they do.
 - **History** lists every address that was joined before and is not joined now. **Join** connects to it again without typing, and **Forget** removes it from the list.
 
 The joined PCs are remembered, and the app joins them again when it is started.
+
+### Pairing
+
+A receiver lets in only the devices that are paired with it, so the phone has to be paired with every PC once a week. Everything between the two then travels inside TLS 1.3. The exchange is described in [docs/pairing-protocol.md](../docs/pairing-protocol.md).
+
+To pair, press **Pair a device** in the window of the receiver, type the code it shows into the field under that PC, and touch **Pair**. A code has twelve characters, such as `ABCD-EFGH-2345`. The field puts in the dashes and makes the letters capital ones as the code is typed, and ends at twelve characters. The line `pairing:` of the PC then says for how long it is paired, and its connections come up within a second.
+
+The same line says why a PC is not paired, and what the last try came to: a wrong code and how many tries are left, a receiver whose pairing window is closed, or a receiver that did not prove that it knows the code. The last one means that something may sit between the phone and the PC, when the code was typed correctly, and the answer to it is a new code.
+
+A pairing lasts a week. In its last day the line says when it ends, and pairing again before that starts a new week without a break. When it ends, the receiver closes the connections of the phone at that moment.
+
+**Unpair** makes the phone forget the receiver of that PC. The receiver still lists the phone until it is removed there or its week is over.
+
+The phone knows a receiver by its key, not by its address, so a PC that gets another address stays paired, and another PC at a known address does not. Its own key the phone makes on the first start and keeps in the key store of Android. Clearing the data of the app, or removing the app and installing it anew, makes another key, and the phone then has to be paired again.
 
 The version of a receiver is what the receiver answers when the app asks it, as described in [docs/info-protocol.md](../docs/info-protocol.md). A receiver from before v0.1.1 does not answer, and the app then says that it does not say its version. When the first two numbers of the receiver's version differ from those of the app, the app says that the older of the two is to be updated, which follows from [docs/versioning.md](../docs/versioning.md). The version of the app itself is at the end of the panel and in the status of the controls.
 
@@ -81,8 +96,6 @@ At a switch the PC that is left is told to release all buttons and keys. A key t
 
 A PC keeps its number for as long as it is joined, and a PC that joins gets the lowest number that is free. The logs of the app go to one PC, the one chosen with **Logs**. While that PC is not joined they go to the joined PC with the lowest number. The receiver of every other PC shows its input and image connections but no log connection, and with it no phone model and no capture state. The monitor shown is remembered for each PC.
 
-Two PCs, one in the local network and one in the cloud, were joined at once and switched by touch. The shortcuts on the keyboard have not been tried yet.
-
 ## Input
 
 Input is sent only while it is captured. Movement, button changes, wheel steps and keys go to the PC over their own connection, in the format described in [docs/input-protocol.md](../docs/input-protocol.md).
@@ -109,7 +122,7 @@ While a PC sends no image, the place of its image shows the number and the addre
 
 ## Logs
 
-The app connects to the receiver on the PC over TCP and sends UTF-8 text lines ending in `\n`. The fields of a line are separated by tabs:
+The app connects to the receiver of one PC, over a connection that is protected like every other, and sends UTF-8 text lines ending in `\n`. The fields of a line are separated by tabs:
 
 ```
 seq    wall clock [ms]    time since boot [µs]    tag    message
@@ -128,6 +141,7 @@ seq    wall clock [ms]    time since boot [µs]    tag    message
 | `VIDEO` | Start and end of the image stream of a PC, and every five seconds its size, pictures per second and bit rate |
 | `AUDIO` | Start and end of the sound of a PC, and every five seconds its bit rate, how much was dropped and how often the player ran empty. Written by the Quest client; this app plays no sound yet |
 | `PCS` | A PC was joined or left |
+| `PAIR` | Whether the key of the device is ready, every change in how the device stands with a receiver, and what a try to pair came to. Never the code |
 | `SWITCH` | A switch of the active PC: from which to which, whether by key or by touch, and the state of the new PC's connections at that moment |
 | `BACK` | The "back" action was invoked |
 | `FOCUS` | Window focus change |
@@ -138,7 +152,7 @@ seq    wall clock [ms]    time since boot [µs]    tag    message
 
 Mouse events have the fields `act` (action), `src` (source), `dev` (device id), `t` (event time in ms, from Android 14 also `tn` in ns), `x`, `y`, `relx`, `rely`, `btn` (button state) and optionally `ab` (the button the action refers to), `vscroll`, `hscroll` and `hist`. The `hist` field holds the earlier samples of the same batch as `time:x:y`.
 
-Lines produced without a connection go to a file in the app's storage (up to 16 MB) and are sent first after the next connect. The record of an uncaught exception goes to the same file.
+Lines produced without a connection go to a file in the app's storage (up to 16 MB) and are sent first after the next connect. That includes the time before the phone is paired with the PC that gets the logs. The record of an uncaught exception goes to the same file.
 
 ## Known limitations
 

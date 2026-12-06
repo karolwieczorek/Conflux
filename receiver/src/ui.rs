@@ -3,13 +3,18 @@
 use std::process::Command;
 use std::time::{Duration, Instant};
 
+use chrono::{DateTime, Local};
 use eframe::egui::{self, Color32, RichText};
 
 use crate::Receiver;
 use crate::hub::{self, Connection, Disconnect, Hub};
+use crate::secure::Gate;
 
 /// How often the window refreshes on its own, for the timers and the rate.
 const REFRESH: Duration = Duration::from_millis(500);
+
+/// How long a refused connection stays in the connection details.
+const REFUSAL_SHOWN: Duration = Duration::from_secs(60);
 
 const GREEN: Color32 = Color32::from_rgb(70, 190, 110);
 const AMBER: Color32 = Color32::from_rgb(230, 170, 50);
@@ -18,9 +23,13 @@ const BLUE: Color32 = Color32::from_rgb(90, 160, 230);
 const PURPLE: Color32 = Color32::from_rgb(170, 130, 220);
 const TEAL: Color32 = Color32::from_rgb(70, 190, 190);
 
-const CONNECT_HINT: &str = "Enter this address in the app under Connections and tap Join. The phone must be \
-on the same network as this PC. If the app stays on \"connecting\", allow Conflux Receiver \
-through the firewall of this PC for private networks.";
+/// The title of the window before anything connected.
+const WAITING: &str = "Waiting for a device";
+
+const CONNECT_HINT: &str = "Enter this address in the app under Connections and tap Join. Then press \
+Pair a device here and type the code it shows into the app. The phone must be on the same \
+network as this PC. If the app stays on \"connecting\", allow Conflux Receiver through the \
+firewall of this PC for private networks.";
 
 pub fn run(startup: Result<Receiver, String>) -> eframe::Result {
     let options = eframe::NativeOptions {
@@ -43,6 +52,7 @@ pub fn run(startup: Result<Receiver, String>) -> eframe::Result {
                 rate: RateMeter::new(),
                 image_frames: RateMeter::new(),
                 image_bytes: RateMeter::new(),
+                devices_open: false,
             }))
         }),
     )
@@ -53,6 +63,8 @@ struct App {
     rate: RateMeter,
     image_frames: RateMeter,
     image_bytes: RateMeter,
+    /// Whether the list of paired devices is shown.
+    devices_open: bool,
 }
 
 /// Rates measured by the window, as the hub only keeps totals.
@@ -69,12 +81,15 @@ impl eframe::App for App {
             rate,
             image_frames,
             image_bytes,
+            devices_open,
         } = self;
         match startup {
             Err(message) => show_startup_error(ui, message),
             Ok(receiver) => {
                 // Held for the whole frame, which is short next to the network.
+                // The hub is locked before the gate, and only here both at once.
                 let mut hub = hub::lock(&receiver.hub);
+                let mut gate = hub::lock_gate(&receiver.gate);
                 let (frames, bytes) = hub
                     .image
                     .as_ref()
@@ -84,9 +99,12 @@ impl eframe::App for App {
                     image_fps: image_frames.update(frames),
                     image_mbit: image_bytes.update(bytes) * 8.0 / 1_000_000.0,
                 };
-                egui::Panel::top("status")
-                    .show(ui, |ui| show_status(ui, receiver, &mut hub, &rates));
+                egui::Panel::top("status").show(ui, |ui| {
+                    show_status(ui, receiver, &mut hub, &mut gate, &rates, devices_open);
+                });
                 egui::CentralPanel::default().show(ui, |ui| show_events(ui, &hub));
+                show_pairing(ui.ctx(), &mut hub, &mut gate);
+                show_devices(ui.ctx(), &mut hub, &mut gate, devices_open);
                 ui.ctx().request_repaint_after(REFRESH);
             }
         }
@@ -133,16 +151,23 @@ fn show_startup_error(ui: &mut egui::Ui, message: &str) {
     });
 }
 
-fn show_status(ui: &mut egui::Ui, receiver: &Receiver, hub: &mut Hub, rates: &Rates) {
+fn show_status(
+    ui: &mut egui::Ui,
+    receiver: &Receiver,
+    hub: &mut Hub,
+    gate: &mut Gate,
+    rates: &Rates,
+    devices_open: &mut bool,
+) {
     let connected = !hub.connections.is_empty();
     let any_channel = connected || hub.input.is_some() || hub.image.is_some();
     let was_connected = hub.last_disconnect.is_some()
         || hub.last_input_disconnect.is_some()
         || hub.last_image_end.is_some();
     let (color, title) = match (any_channel, was_connected) {
-        (true, _) => (GREEN, "Phone connected"),
-        (false, true) => (RED, "Phone disconnected"),
-        (false, false) => (AMBER, "Waiting for the phone"),
+        (true, _) => (GREEN, "Connected"),
+        (false, true) => (RED, "Disconnected"),
+        (false, false) => (AMBER, WAITING),
     };
 
     ui.add_space(10.0);
@@ -164,6 +189,21 @@ fn show_status(ui: &mut egui::Ui, receiver: &Receiver, hub: &mut Hub, rates: &Ra
             ui.ctx().copy_text(address);
         }
     });
+    row(ui, "Devices", |ui| {
+        if ui.small_button("Pair a device").clicked() {
+            gate.trust.open_window();
+            hub.note("the pairing window was opened");
+        }
+        if ui.small_button("Paired devices").clicked() {
+            *devices_open = true;
+        }
+        ui.add(egui::Label::new(devices_text(gate)).truncate());
+    });
+    if let Some(text) = refusal_text(gate) {
+        row(ui, "Refused", |ui| {
+            ui.add(egui::Label::new(RichText::new(text).color(AMBER)).truncate());
+        });
+    }
     row(ui, "Input", |ui| {
         ui.checkbox(&mut hub.apply_input, "Control this PC");
         let text = connection_text(hub.input.as_ref(), 0, hub.last_input_disconnect.as_ref());
@@ -203,7 +243,7 @@ fn show_status(ui: &mut egui::Ui, receiver: &Receiver, hub: &mut Hub, rates: &Ra
         ui.add(egui::Label::new(RichText::new(path).monospace()).truncate());
     });
 
-    if title == "Waiting for the phone" {
+    if title == WAITING {
         ui.add_space(8.0);
         ui.label(RichText::new(CONNECT_HINT).weak());
     }
@@ -274,6 +314,197 @@ fn show_events(ui: &mut egui::Ui, hub: &Hub) {
                 });
             }
         });
+}
+
+/// The pairing window: the code, how long it lasts, and what happened to it.
+/// It is open exactly as long as the receiver pairs, and gone once a device
+/// is paired.
+fn show_pairing(context: &egui::Context, hub: &mut Hub, gate: &mut Gate) {
+    let Some(window) = gate.trust.window() else {
+        return;
+    };
+    let code = window.code_in_groups();
+    let left = window.time_left();
+    let stopped = window.stopped();
+    let last_wrong_from = window.last_wrong_from.clone();
+    let wrong_tries = window.wrong_tries;
+
+    let mut open = true;
+    let mut new_code = false;
+    let mut close = false;
+    egui::Window::new("Pair a device")
+        .open(&mut open)
+        .collapsible(false)
+        .resizable(false)
+        .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
+        .show(context, |ui| {
+            ui.add_space(6.0);
+            if stopped {
+                ui.colored_label(
+                    RED,
+                    format!(
+                        "There were three wrong tries, the last from {}.\nThis code no longer \
+                         works. Make a new code.",
+                        last_wrong_from.as_deref().unwrap_or("an unknown address")
+                    ),
+                );
+            } else {
+                ui.label("Type this code into the app, at the PC it is to be paired with.");
+                ui.add_space(8.0);
+                ui.label(RichText::new(&code).monospace().size(34.0).strong());
+                ui.add_space(8.0);
+                ui.label(format!(
+                    "The code pairs one device. This window closes when it has, or by itself \
+                     in {}. A device stays paired for a week.",
+                    clock(left)
+                ));
+                if wrong_tries > 0 {
+                    ui.colored_label(
+                        AMBER,
+                        format!(
+                            "{wrong_tries} wrong tries, the last from {}. After three the code \
+                             stops working.",
+                            last_wrong_from.as_deref().unwrap_or("an unknown address")
+                        ),
+                    );
+                }
+            }
+            ui.add_space(8.0);
+            ui.horizontal(|ui| {
+                new_code = ui.button("New code").clicked();
+                close = ui.button("Close").clicked();
+            });
+        });
+
+    if new_code {
+        gate.trust.open_window();
+        hub.note("a new pairing code was made");
+    } else if close || !open {
+        gate.trust.close_window();
+        hub.note("the pairing window was closed");
+    }
+}
+
+/// The list of paired devices, with a way to remove one.
+fn show_devices(context: &egui::Context, hub: &mut Hub, gate: &mut Gate, open: &mut bool) {
+    if !*open {
+        return;
+    }
+    let now = hub::unix_now();
+    let mut remove = None;
+    egui::Window::new("Paired devices")
+        .open(open)
+        .collapsible(false)
+        .default_width(520.0)
+        .show(context, |ui| {
+            if gate.trust.devices.is_empty() {
+                ui.label(
+                    RichText::new("No device is paired. Pair one with the button Pair a device.")
+                        .weak(),
+                );
+            }
+            for device in &gate.trust.devices {
+                ui.add_space(4.0);
+                ui.horizontal(|ui| {
+                    ui.label(RichText::new(&device.name).strong());
+                    if ui.small_button("Remove").clicked() {
+                        remove = Some(device.fingerprint);
+                    }
+                });
+                if device.ended(now) {
+                    ui.colored_label(
+                        RED,
+                        format!(
+                            "Its pairing ended on {}. It has to be paired again.",
+                            date(device.ends_at())
+                        ),
+                    );
+                } else {
+                    ui.label(format!(
+                        "Paired on {}, for another {}.",
+                        date(device.paired_at),
+                        span(device.ends_at() - now)
+                    ));
+                }
+                let connections = gate.links_of(&device.fingerprint);
+                let mut detail = if connections > 0 {
+                    format!("Connected now, with {connections} connections")
+                } else {
+                    format!("Last connected on {}", date(device.last_seen))
+                };
+                if let (Some(app), Some(key_exchange)) = (&device.app, &device.key_exchange) {
+                    detail.push_str(&format!(", app {app}, key exchange {key_exchange}"));
+                }
+                ui.label(RichText::new(detail).weak());
+                ui.separator();
+            }
+            if let Some(error) = &gate.trust.store_error {
+                ui.colored_label(RED, format!("The list could not be written: {error}"));
+            }
+        });
+    if let Some(device) = remove {
+        hub::remove_device(hub, gate, &device);
+    }
+}
+
+/// The row about the paired devices in the connection details.
+fn devices_text(gate: &Gate) -> String {
+    let now = hub::unix_now();
+    let devices = &gate.trust.devices;
+    if devices.is_empty() {
+        return "none is paired, so nothing can connect".to_string();
+    }
+    let connected = devices
+        .iter()
+        .filter(|device| gate.links_of(&device.fingerprint) > 0)
+        .count();
+    let ended = devices.iter().filter(|device| device.ended(now)).count();
+    let mut text = format!("{} paired, {connected} connected", devices.len());
+    if ended > 0 {
+        text.push_str(&format!(", {ended} to be paired again"));
+    }
+    text
+}
+
+/// The latest refusal, while it is fresh enough to matter.
+fn refusal_text(gate: &Gate) -> Option<String> {
+    gate.refusals
+        .iter()
+        .filter(|refusal| refusal.last.elapsed() < REFUSAL_SHOWN)
+        .max_by_key(|refusal| refusal.last)
+        .map(|refusal| {
+            let mut text = format!("{}: {}", refusal.from, refusal.reason);
+            if refusal.count > 1 {
+                text.push_str(&format!(" ({} times)", refusal.count));
+            }
+            text
+        })
+}
+
+/// A moment given in seconds since the Unix epoch, in the time of this PC.
+fn date(seconds: u64) -> String {
+    DateTime::from_timestamp(seconds as i64, 0)
+        .map(|moment| {
+            moment
+                .with_timezone(&Local)
+                .format("%Y-%m-%d %H:%M")
+                .to_string()
+        })
+        .unwrap_or_else(|| "?".to_string())
+}
+
+/// A length of time in its two largest units, as `6 d 3 h` or `12 min`.
+fn span(seconds: u64) -> String {
+    let days = seconds / 86_400;
+    let hours = seconds % 86_400 / 3_600;
+    let minutes = seconds % 3_600 / 60;
+    if days > 0 {
+        format!("{days} d {hours} h")
+    } else if hours > 0 {
+        format!("{hours} h {minutes} min")
+    } else {
+        format!("{} min", minutes.max(1))
+    }
 }
 
 fn caption(text: &str) -> RichText {
@@ -392,5 +623,13 @@ mod tests {
         assert_eq!(clock(Duration::from_secs(5)), "00:05");
         assert_eq!(clock(Duration::from_secs(83)), "01:23");
         assert_eq!(clock(Duration::from_secs(3_725)), "1:02:05");
+    }
+
+    #[test]
+    fn formats_spans() {
+        assert_eq!(span(6 * 86_400 + 3 * 3_600 + 59), "6 d 3 h");
+        assert_eq!(span(5 * 3_600 + 12 * 60), "5 h 12 min");
+        assert_eq!(span(12 * 60 + 5), "12 min");
+        assert_eq!(span(20), "1 min");
     }
 }

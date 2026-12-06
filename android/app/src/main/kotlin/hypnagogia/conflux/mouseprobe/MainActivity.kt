@@ -2,6 +2,7 @@ package hypnagogia.conflux.mouseprobe
 
 
 import hypnagogia.conflux.shared.CaptureView
+import hypnagogia.conflux.shared.CodeInput
 import hypnagogia.conflux.shared.InputLink
 import hypnagogia.conflux.shared.InputProtocol
 import hypnagogia.conflux.shared.KeyForwarder
@@ -9,6 +10,7 @@ import hypnagogia.conflux.shared.Pc
 import hypnagogia.conflux.shared.Pcs
 import hypnagogia.conflux.shared.ReceiverInfo
 import hypnagogia.conflux.shared.RemoteLog
+import hypnagogia.conflux.shared.SecureLink
 import hypnagogia.conflux.shared.VideoLink
 import android.app.Activity
 import android.content.Intent
@@ -43,6 +45,7 @@ import android.window.OnBackInvokedDispatcher
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlin.concurrent.thread
 import kotlin.math.roundToInt
 
 class MainActivity : Activity(), InputManager.InputDeviceListener {
@@ -108,6 +111,9 @@ class MainActivity : Activity(), InputManager.InputDeviceListener {
 
     /** The status text of every joined PC in the connections panel. */
     private val connectionRows = HashMap<Pc, TextView>()
+
+    /** What the last try to pair with a PC came to, in words. */
+    private val pairingResults = HashMap<RemoteLog.Endpoint, String>()
 
     /** What a PC sent up to the last look, and the rates that follow from it. */
     private class ImageRate {
@@ -384,9 +390,14 @@ class MainActivity : Activity(), InputManager.InputDeviceListener {
         // The marked PC is the active one: it gets the input.
         (if (pc === Pcs.active) "> " else "  ") + "PC ${pc.number}  ${pc.endpoint}" +
             (if (pc === Pcs.logPc) "  (logs)\n" else "\n") +
+            "    pairing: ${pairingStatus(pc)}\n" +
             "    receiver: ${receiverStatus(pc)}\n" +
             "    input: ${inputStatus(pc)}\n" +
             "    image: ${imageStatus(pc)}"
+
+    /** How this phone stands with the receiver of [pc], and what the last try to pair came to. */
+    private fun pairingStatus(pc: Pc): String =
+        SecureLink.describe(pc.endpoint) + (pairingResults[pc.endpoint]?.let { "\n      last try: $it" } ?: "")
 
     private fun receiverStatus(pc: Pc): String {
         val info = pc.input.receiver
@@ -827,6 +838,7 @@ class MainActivity : Activity(), InputManager.InputDeviceListener {
             if (pc !== Pcs.logPc) row.addView(listButton("Logs") { Pcs.sendLogsTo(pc) })
             row.addView(listButton("Leave") { Pcs.leave(pc) })
             connectionsList.addView(row)
+            connectionsList.addView(pairingRow(pc))
         }
 
         val past = Pcs.history.filter { endpoint -> Pcs.list.none { it.endpoint == endpoint } }
@@ -841,6 +853,53 @@ class MainActivity : Activity(), InputManager.InputDeviceListener {
 
         connectionsList.addView(listHeading("This app"))
         connectionsList.addView(listText("Conflux Mouse Probe v${ProbeApp.version}"))
+    }
+
+    /**
+     * The row under a PC that pairs this phone with it: a field for the code
+     * its receiver shows, and a button that forgets the pairing.
+     */
+    private fun pairingRow(pc: Pc): LinearLayout {
+        val codeField = EditText(this).apply {
+            hint = "Code from the receiver of PC ${pc.number}"
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS or
+                InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS
+            setSingleLine()
+            textSize = 14f
+            typeface = Typeface.MONOSPACE
+        }
+        CodeInput.attach(codeField)
+        return LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            addView(codeField, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+            addView(listButton("Pair") { pair(pc, codeField) })
+            addView(
+                listButton("Unpair") {
+                    SecureLink.forget(pc.endpoint)
+                    pairingResults[pc.endpoint] = "forgotten on this phone"
+                    event("UI", "unpaired pc=${pc.number}")
+                    render()
+                },
+            )
+        }
+    }
+
+    /** Pairs with [pc], with the code in [codeField]. The code itself is never logged or shown again. */
+    private fun pair(pc: Pc, codeField: EditText) {
+        val typed = codeField.text.toString()
+        hideKeyboard()
+        pairingResults[pc.endpoint] = "pairing"
+        render()
+        thread(name = "pair pc=${pc.number}", isDaemon = true) {
+            val result = SecureLink.pair(pc.endpoint, typed, SecureLink.PAIR_TIMEOUT_MS)
+            runOnUiThread {
+                pairingResults[pc.endpoint] = SecureLink.explain(result)
+                // A code that did not work is left in the field to be corrected.
+                if (result is SecureLink.PairResult.Paired) codeField.text.clear()
+                render()
+            }
+        }
     }
 
     private fun listHeading(text: String) = TextView(this).apply {

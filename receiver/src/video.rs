@@ -7,7 +7,6 @@
 //! encodes nothing otherwise.
 
 use std::io::{self, BufReader, ErrorKind, Read, Write};
-use std::net::TcpStream;
 use std::os::windows::process::CommandExt;
 use std::process::{Child, ChildStdout, Command, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -18,6 +17,7 @@ use std::time::Duration;
 
 use crate::hub::{self, Hub};
 use crate::monitors::{self, Monitor};
+use crate::secure::{self, Cut, Stream};
 
 /// The first bytes of an image connection.
 pub const MAGIC: [u8; 4] = *b"CFXV";
@@ -463,13 +463,11 @@ fn write_error(writer: &mut impl Write, message: &str) {
 }
 
 /// Serves one image connection whose magic bytes have already been read.
-pub fn run(mut stream: TcpStream, peer: &str, hub: &Mutex<Hub>) {
-    let _ = stream.set_nodelay(true);
-
+pub fn run(stream: &mut Stream, peer: &str, hub: &Mutex<Hub>, cut: &Cut) {
     let mut version = [0u8; 1];
     let request = stream
         .read_exact(&mut version)
-        .and_then(|()| Request::read(&mut stream));
+        .and_then(|()| Request::read(stream));
     let request = match request {
         Ok(request) if version[0] == VERSION => request,
         Ok(_) => {
@@ -478,7 +476,7 @@ pub fn run(mut stream: TcpStream, peer: &str, hub: &Mutex<Hub>) {
                  needs version {VERSION}",
                 version[0]
             );
-            write_error(&mut stream, &text);
+            write_error(stream, &text);
             hub::lock(hub).note(&text);
             return;
         }
@@ -494,7 +492,7 @@ pub fn run(mut stream: TcpStream, peer: &str, hub: &Mutex<Hub>) {
     if usize::from(request.monitor) >= monitors.len() {
         request.monitor = 0;
     }
-    if let Err(error) = write_monitors(&mut stream, &monitors, request.monitor) {
+    if let Err(error) = write_monitors(stream, &monitors, request.monitor) {
         hub::lock(hub).note(&format!("image for {peer} failed: {error}"));
         return;
     }
@@ -509,7 +507,7 @@ pub fn run(mut stream: TcpStream, peer: &str, hub: &Mutex<Hub>) {
             } else {
                 format!("ffmpeg could not be started: {error}")
             };
-            write_error(&mut stream, &text);
+            write_error(stream, &text);
             hub::lock(hub).note(&format!("image for {peer} failed: {text}"));
             return;
         }
@@ -522,9 +520,13 @@ pub fn run(mut stream: TcpStream, peer: &str, hub: &Mutex<Hub>) {
     thread::spawn(move || pump(stdout, queue, pump_dropped));
 
     let reason = loop {
+        // No picture goes to a device the receiver has cut off.
+        if cut.is_set() {
+            break Some(secure::ENDED_BY_RECEIVER.to_string());
+        }
         let written = match packets.recv_timeout(KEEP_ALIVE_INTERVAL) {
             Ok(packet) => {
-                let written = write_packet(&mut stream, &packet);
+                let written = write_packet(stream, &packet);
                 if let (Ok(()), Packet::Frame { data, .. }) = (&written, &packet) {
                     hub::lock(hub).image_frame(data.len(), dropped.load(Ordering::Relaxed));
                 }
@@ -551,7 +553,7 @@ pub fn run(mut stream: TcpStream, peer: &str, hub: &Mutex<Hub>) {
         } else {
             format!("ffmpeg stopped: {explanation}")
         };
-        write_error(&mut stream, &text);
+        write_error(stream, &text);
         text
     });
     drop(encoder);

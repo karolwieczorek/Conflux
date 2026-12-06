@@ -12,7 +12,7 @@ android {
 
     defaultConfig {
         // The lowest of the apps that use it: the phone app.
-        minSdk = 26
+        minSdk = 29
     }
 
     compileOptions {

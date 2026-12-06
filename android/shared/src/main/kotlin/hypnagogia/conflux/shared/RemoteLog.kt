@@ -9,7 +9,6 @@ import java.io.IOException
 import java.io.OutputStream
 import java.io.PrintWriter
 import java.io.StringWriter
-import java.net.InetSocketAddress
 import java.net.Socket
 import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.TimeUnit
@@ -17,7 +16,7 @@ import java.util.concurrent.atomic.AtomicLong
 import kotlin.concurrent.thread
 
 /**
- * Sends log lines to a TCP receiver on the PC.
+ * Sends log lines to the receiver on the PC, over a connection opened by [SecureLink].
  *
  * Lines produced while there is no connection go to a spool file and are sent
  * first after the next connect. Lines written just before a connection drops can
@@ -176,9 +175,9 @@ object RemoteLog {
             } else if (socket == null) {
                 state = State.CONNECTING
                 if (SystemClock.elapsedRealtime() >= nextAttemptAt) {
-                    val candidate = Socket()
+                    var candidate: Socket? = null
                     try {
-                        candidate.connect(InetSocketAddress(wanted.host, wanted.port), CONNECT_TIMEOUT_MS)
+                        candidate = SecureLink.open(wanted, CONNECT_TIMEOUT_MS)
                         val stream = BufferedOutputStream(candidate.getOutputStream(), 64 * 1024)
                         sendSpool(stream)
                         socket = candidate
@@ -189,7 +188,7 @@ object RemoteLog {
                         log("NET", "connected to=$wanted")
                     } catch (e: IOException) {
                         try {
-                            candidate.close()
+                            candidate?.close()
                         } catch (_: IOException) {
                         }
                         lastError = e.message ?: e.javaClass.simpleName

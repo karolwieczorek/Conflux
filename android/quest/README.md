@@ -2,17 +2,55 @@
 
 The client for the Quest 3, built with [Meta Spatial SDK](https://developers.meta.com/horizon/documentation/spatial-sdk/). It belongs to stages 6 to 8 of [ROADMAP.md](../../ROADMAP.md), and [docs/spatial-client-brief.md](../../docs/spatial-client-brief.md) is its starting point.
 
-**Versions 0.1.0 to 0.1.2 were run on a Quest 3**, on 2026-11-25. In v0.1.2 two monitor panels, the mouse, the keyboard, the moving of panels and the sound of the PC work. What the tests showed is in the [brief](../../docs/spatial-client-brief.md#what-the-tests-of-the-client-showed).
+**Version 0.2.3:**
 
-**Version 0.1.8 was run on a Quest 3**, on 2026-12-05. It puts a frame around the screens of the PC that has the input. The frame is made of plain objects of the scene, the first in this client that are not panels, and it works: it shows, and it changes with the input. The first build showed that a monitor that is not 16:9 stood in a 16:9 panel, its picture stretched. The second build gives the panel the shape of its monitor, and that works too. [The test](#the-test-of-v018) is at the end.
+- The dash of the pairing code appears right after the fourth and the eighth character.
 
-**Version 0.1.7 was run on a Quest 3**, on 2026-11-26. It was meant to show how Android treats the restricted settings of the app, which decides whether the key service can be turned on. The headset refuses that question, so the row for it shows an error. Everything else is as in v0.1.6.
+**Version 0.2.2:**
 
-**Version 0.1.6 was run on a Quest 3**, on 2026-11-26. It only drops a button of the settings that could not work.
+- The field for the pairing code groups the characters and makes the letters capital ones as they are typed, and ends at twelve characters.
 
-**Version 0.1.5 was run on a Quest 3**, on 2026-11-26. It adds the key service that keeps the Windows key from the headset, which works, and a key that can stand in for it, which was not tried.
+**Version 0.2.1:**
 
-**Version 0.1.4 was built and has not been run**, and neither was v0.1.3 before it. They add the settings panel and, with it, a panel for every monitor that is switched on. Where the text below describes these, it says what the code is meant to do. What a test of it should look at is in the [brief](../../docs/spatial-client-brief.md#the-test-of-v014).
+- Switching a monitor or the sound off no longer ends the app.
+
+**Version 0.2.0:**
+
+- Every connection is TLS 1.3.
+- The headset has to be paired with the receiver of a PC, on the page of that PC in the settings. A pairing lasts a week.
+- The control panel and the column of the settings say how the headset stands with each PC.
+- It works only with a receiver of v0.2, and a receiver of v0.2 only with it.
+
+What a test should look at is in [the test of v0.2.0](#the-test-of-v020).
+
+**Version 0.1.8:**
+
+- A frame around the screens of the PC that has the input. It is made of plain objects of the scene, the first in this client that are not panels.
+- A monitor panel has the shape of its monitor, from the second build on.
+
+**Version 0.1.7:**
+
+- A row in the settings for how Android treats the restricted settings of the app. The headset refuses that question, so the row shows an error.
+
+**Version 0.1.6:**
+
+- A button of the settings that could not work is gone.
+
+**Version 0.1.5:**
+
+- The key service that keeps the Windows key from the headset.
+- A key that can stand in for the Windows key.
+
+**Versions 0.1.3 and 0.1.4:**
+
+- The settings panel.
+- A panel for every monitor that is switched on.
+
+**Versions 0.1.0 to 0.1.2:**
+
+- Two monitor panels that can be moved.
+- Input from a mouse and a keyboard connected to the headset.
+- The sound of the PC, from v0.1.2 on.
 
 ## What it does
 
@@ -33,6 +71,7 @@ A column on the left chooses the page. The panel is worked with a controller or 
 
 - **Connections** lists the joined PCs, each with the state of its connection, the round trip of the last ping and the version of its receiver. **Leave** ends the connections to that PC. Below are the field that joins a PC by its address, and the addresses joined before, each with **Join** and **Forget**.
 - **A page for every joined PC**, named PC 1, PC 2 and so on:
+  - **Pairing**: how the headset stands with the receiver of that PC, the field for the code that the receiver shows, with **Pair**, and **Unpair**, which makes the headset forget that receiver. The section [Pairing](#pairing) says more.
   - **Monitors**: a switch for each monitor the PC has. A monitor that is on gets a panel and a stream, and one that is off costs nothing. The first monitor of a newly joined PC is shown at once, and when the PC has listed its monitors, all of them are switched on. After that the choice is kept for that PC.
   - **Mouse and keyboard**: makes this PC the one that gets the input. One PC has it at a time, so switching it on for one switches it off for the other. With every switch off no PC gets the input.
   - **Sound of this PC**: plays its sound. One PC is heard at a time. With a receiver from before v0.1.2 the page says that the receiver sends no sound.
@@ -41,7 +80,16 @@ A column on the left chooses the page. The panel is worked with a controller or 
 - **Image**: the highest frame rate and bit rate asked of the PCs, and **Lower rate**, which asks for one picture per second from the monitors of a PC that does not have the input.
 - **About**: the versions, the PC that gets the logs, and how many log lines were lost.
 
-In the column, next to the name of a PC, `input` and `sound` say which PC has them.
+In the column, next to the name of a PC, `input` and `sound` say which PC has them, `not paired` marks a PC the headset is not paired with, and `pair again` one whose pairing ends within a day.
+
+### Pairing
+
+A receiver lets in only the devices that are paired with it. The headset is paired with every PC by itself, and a pairing lasts a week. How pairing works for the user is described for the phone app in the [README of the Android project](../README.md#pairing), and for the receiver in [its README](../../receiver/README.md#pairing). In the headset it is the same with these differences:
+
+- The code is typed on the page of the PC in the settings, into the field under **Pairing**. The field is worked like the field for the address of a PC, with the keyboard of the headset. A keyboard connected to the headset does not reach the panels, so it cannot type the code yet.
+- The control panel has a line `pairing:` for every PC. It says for how long the headset is paired, or why it is not, and in the last day of a pairing when it ends.
+- The first pairing of a PC needs its screen, which the headset does not show before it is paired: at the PC itself, or for a cloud PC through its own client. To pair again before the week is over, the code can be read in the headset, on the screen of the PC that is still paired.
+- While the headset is not paired with the PC that gets its logs, the logs wait in the headset and are sent after pairing.
 
 ### Input
 
@@ -93,7 +141,7 @@ The client is the module `quest` of the Gradle project in [android](../README.md
 $env:JAVA_HOME = "$env:ProgramFiles\Android\Android Studio\jbr"; .\gradlew.bat :quest:assembleDebug
 ```
 
-The APK is created at `quest\build\outputs\apk\debug\quest-debug.apk`, about 63 MB, most of it the native library of the SDK. When `apk.copy.dir` is set in `local.properties`, every build copies it there as `conflux-quest-debug.apk`, next to the `app-debug.apk` of the phone app. The two apps have different application ids (`hypnagogia.conflux.quest` and `hypnagogia.conflux.mouseprobe`) and install side by side.
+The APK is created at `quest\build\outputs\apk\debug\quest-debug.apk`, about 63 MB, most of it the native library of the SDK. When `quest.apk.copy.dir` is set in `local.properties`, every build copies it there under a name with the version, as `conflux-quest-debug-v0.2.0.apk`. Without that line it goes to the folder of the phone app, `apk.copy.dir`. The two apps have different application ids (`hypnagogia.conflux.quest` and `hypnagogia.conflux.mouseprobe`) and install side by side.
 
 Tool versions: Meta Spatial SDK 0.15.0 (`meta-spatial-sdk`, `-toolkit` and `-vr` from Maven Central), `minSdk` and `targetSdk` 34 as in the samples of the SDK, and otherwise those of the phone app: Android Gradle Plugin 9.5.2, Gradle 9.6.0, `compileSdk` 37.2.
 
@@ -127,6 +175,18 @@ An uncaught exception is written to a file on the headset and sent as `CRASH` li
 
 As everywhere in the project, a key that types a character is logged without saying which one.
 
+## The test of v0.2.0
+
+What the headset has to show:
+
+1. **Does the headset make its key?** After the start the control panel should say `pairing: not paired with this PC` for every PC. A line about a key that could not be made means that the key store of Android refused, and its text says how.
+2. **Does TLS come up between the headset and the receiver?** If it does not, the line `input:` of the PC carries the error of the headset, and the window of the receiver shows under **Refused** what it made of the try. Both texts are worth writing down, because the logs of the headset do not reach the PC before it is paired.
+3. **Does it pair?** With **Pair a device** pressed in the window of the receiver, type the code into the page of the PC and press **Pair**. The page should say `Last try: paired for 6 d 23 h`, the connections should come up within a second, and the window of the receiver should name the headset.
+4. **What does the receiver say afterwards?** **Paired devices** in its window lists the headset with the version of the app and the key exchange it got. The log has the lines `PAIR key ready`, `PAIR tried ... result=Paired` and `PAIR standing ... paired=true kx=...`, sent once the headset is paired.
+5. **Is working as quick as before?** The round trip of the input, the pictures per second, and the time a monitor takes to appear after it is switched on in the settings, which is when a new connection is opened.
+
+Installing this version switches the key service off, as every update does, and the three steps that turn it on are needed again.
+
 ## The test of v0.1.8
 
 What is known from the library of the SDK, read before this was written: it has boxes with a colour of their own that are not panels, an object can hang on another, and a monitor panel is drawn as a layer of the compositor. What only the headset can show:
@@ -151,12 +211,12 @@ The SDK has a call for an existing panel, `PanelSceneObject.reshape`, which buil
 
 A second build of v0.1.8, of 2026-12-05 23:38, uses that call. A panel is reshaped when its monitor is switched on, when the decoder reports other proportions, and when the width of the panels is changed in the settings.
 
-**It was run on a Quest 3** the same evening, and the first two of the points below are answered:
+What it showed:
 
 - The user: the screen of 1680×1050 now fills the gaps, and the frame touches it.
 - The log has `reshaped from_m=1.6x0.90000004 to_m=1.6x1.0` for that panel and `shape kept` for the two of 1920×1080. No panel got a new surface, and the stream of the reshaped one went on.
-- The decoder writes more than the picture: `coded=1920x1088` for 1920×1080, and `coded=1680x1056` for 1680×1050. That is eight and six rows of padding, which fits the small black bar under every screen. Whether the panel shows exactly those rows was not tried.
-- No panel was moved in this run either, so point 3 is still open. Changing the width of the panels in the settings was not tried.
+- The decoder writes more than the picture: `coded=1920x1088` for 1920×1080, and `coded=1680x1056` for 1680×1050. That is eight and six rows of padding, which fits the small black bar under every screen.
+- No panel was moved in this run either, so point 3 is still open.
 
 What there was to look at:
 
