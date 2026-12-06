@@ -213,30 +213,41 @@ Settled on 2026-12-05:
 
 - Every connection uses TLS 1.3, and no cryptography of our own is written: a TLS library in the receiver, and the TLS that Android brings in the apps.
 - The lowest Android version of the phone app goes up to one that has TLS 1.3. Today it allows Android 8, which has none.
-- A device is paired by a code that the receiver shows in its window and the user types into the app. The receiver makes the code at random. A device needs it once for each receiver, and not for each connection: afterwards the two know each other by their keys.
-- A code is valid for a week to begin with, and for every device paired in that week. That is long enough not to send the user to the screen of the PC for each device, and short enough that a code that leaked does not stay good. The receiver shows it on request and can replace it at once.
-- After three wrong tries the receiver replaces the code with a new one.
+- A device is paired by a code that the receiver shows in its window and the user types into the app. The receiver makes the code at random. A device needs it when it is paired with a receiver, and not for each connection: afterwards the two know each other by their keys.
 - No connection stays unprotected. That includes the question for the version of the receiver, which the app asks today before it knows the receiver.
 
 Settled on 2026-12-06:
 
 - The code is random and has 12 characters to begin with, and it is checked with an ordinary proof. Inside TLS each side shows the other a keyed hash, an HMAC, of the code together with the TLS keys of both ends. A proof that covers both keys cannot be passed on by a device in between. This needs nothing beyond HMAC-SHA-256, which Android has and which the TLS library of the receiver brings.
-- What 12 characters hold against, with 32 possible characters each, which is about 10^18 codes. A listener sees nothing of the code. Guessing by connecting is hopeless. A device that puts itself in between at the moment of pairing gets one proof from the app and can then try codes on its own computer, without the receiver noticing. That is estimated, not measured, at about two years for one strong graphics card, so at a week, the time a code is valid, for about a hundred of them. The protection against such a device is therefore the cost and not an impossibility. This was chosen knowingly, as a start.
+- What 12 characters hold against, with 32 possible characters each, which is about 10^18 codes. A listener sees nothing of the code. Guessing by connecting is hopeless. A device that puts itself in between at the moment of pairing gets one proof from the app and can then try codes on its own computer, without the receiver noticing. That is estimated, not measured, at about two years for one strong graphics card. A code is good for five minutes at most, and finding it in that time would take about two hundred thousand such cards. The protection against such a device is the cost and not an impossibility, and with so short a time the cost is out of reach.
 - The code is not stretched for now, that is, not put through a slow function such as PBKDF2 before the proof. Stretching would make every guess about a million times dearer, as four more characters would, at the price of a second at pairing, a number of rounds to choose and a salt. Either can be added later.
 - A short code checked with a password-authenticated key exchange, as TeamViewer does with SRP, is the step after this one and not part of this stage. It is taken up when the project has users, or when the interest in it grows, and the protection is worth its price. Today nothing is protected at all, so the plain way gives nearly all of the gain, and the exchange would only complicate it.
 - The code is typed. The receiver shows it in three groups of four characters, from an alphabet without characters that are easily taken for each other, such as 0 and O, or 1, I and l. The app takes capital and small letters alike and skips spaces and dashes.
 - The first version does without a physical keyboard for the field of the code. In the headset the code is typed the way the address of a PC is typed today. The keyboard is wanted and comes later.
+- A wrong try is an attempt to pair with a wrong proof. A connection that ends before it sent a proof is not one. The tries are counted for the code, and not for each device.
+- Pairing works only while the receiver shows its pairing window, and every opening of that window makes a new code. The window shows the code, the time left and a button for a new code, and closes itself after five minutes. While it is closed the receiver has no code and pairs nothing. A code matters only at pairing, and a new one disconnects no device that is paired.
+- A pairing lasts a week to begin with. After that the device is paired again, with a new code. That is long enough not to be a nuisance and short enough not to be too dangerous. An earlier version of this plan gave the week to the code, which was a misunderstanding: it was always meant for the pairing.
+- The week counts from the moment of pairing, and not from the last connection. Pairing a device again before the week is over starts a new week. A device that is still paired can do that without a walk to the PC, since it shows the screen with the code.
+- When a pairing ends, the receiver closes the open connections of that device at once. The app warns a day before.
+- A code is good for every device paired while the window is open, so the phone and the headset can be paired in one go.
+- After three wrong tries the code stops working, and the receiver does not make a new one by itself, as had been settled the day before. The window says that there were three wrong tries, and the user makes a new code there. Until then no device can be paired. Someone in the network can so keep the user from pairing while the window is open, and the window is where the user sees it.
+- A device that is not paired and connects while the window is closed is told that pairing is not open on that PC.
+- The list of paired devices names each one by its model and the kind of app, with the day it was paired and the time it last connected. A device gets no name from the user.
+- Removing a device from the list closes its open connections at once.
+- When a receiver shows another key than the one the app paired with, the app gives no warning. It treats the receiver as one it is not paired with and asks for the code. The key it knew is replaced when the new pairing succeeds.
+- The logs of an app need the pairing like every other connection. Until a device is paired its logs wait in the file on the device, as they do today without a connection, so trouble with pairing itself shows only in the log of the receiver.
+- The order of work: the receiver and the apps are built first and tried on the devices, and the document of the protocol, with what exactly the proof covers, is read by the user afterwards. The new receiver first runs on a second port next to the old one, and the phone is paired with it before the headset is touched.
 
 Choosing:
 
 - [ ] Check that both build and connect: the library in the receiver with the Rust toolchain used here on Windows, and TLS 1.3 from the phone and from the Quest.
-- [ ] Write down exactly what the proof covers. That much is a design of our own, made of parts from libraries, so the user reads it before it is built.
-- [ ] Decide what a wrong try is and who can cause one. Three wrong tries replace the code, so someone in the network could keep replacing it and so keep the user from pairing. The receiver has to say in its window that this is happening. With a long code the limit is no longer what keeps a guesser out, so what is left of this question is the nuisance.
+- [ ] Write down exactly what the proof covers, in a document of the protocol. That much is a design of our own, made of parts from libraries.
 
 Building:
 
 - [ ] Give the receiver a key of its own, made on its first start and kept, and every app one of its own, kept in the key store of Android.
-- [ ] Pair a device once. Afterwards the receiver and the device know each other by their keys and connect without a question.
+- [ ] Pair a device with one code. For the week that the pairing lasts, the receiver and the device know each other by their keys and connect without a question.
+- [ ] End a pairing after a week and close the connections of the device at that moment. Show in the app and in the receiver how long each pairing still lasts, and warn in the app a day before.
 - [ ] After the first version, let the code be typed with a keyboard connected to the headset. Today the keys of such a keyboard reach the window of the activity and no panel, and the settings, where the field will be, are worked with a controller or a hand.
 - [ ] Make pairing possible without sitting at the PC. The code is on the screen of the PC, which a device that is not paired does not show yet. The first device of a PC is therefore paired where its screen can be seen some other way, at the PC itself or through the client of a cloud PC. A further device can read the code on a device that is paired already and shows that screen.
 - [ ] Refuse every connection from a device that is not paired, for all five kinds of connection: input, image, sound, the question for the version, and logs.
@@ -244,7 +255,7 @@ Building:
 - [ ] List the paired devices in the window of the receiver and let one be removed there. Let the app forget a receiver.
 - [ ] Prefer the key exchange that resists a quantum computer, X25519 together with ML-KEM, where both ends have it, and fall back to X25519 where they do not. Show in the app and in the receiver which one a connection got.
 - [ ] Say plainly, on both sides, when a connection is refused and why: not paired, or a version too old.
-- [ ] Say in the app when the receiver did not prove that it knows the code. With the code typed correctly that is the sign of a device in between, and the code is then to be replaced in the receiver, which makes a guessed one worthless.
+- [ ] Say in the app when the receiver did not prove that it knows the code. With the code typed correctly that is the sign of a device in between. Closing the pairing window, or a new code, then makes a guessed one worthless.
 - [ ] Never log a key or a pairing code.
 
 Measuring:
@@ -264,7 +275,7 @@ A short code of six to eight digits was the other way, and it needs a password-a
 - For Rust, `spake2` 0.4.0 and `srp` (0.6.0, and 0.7.0-rc.3 not yet released) say themselves that they were never audited. `opaque-ke` 4.0.1 was audited in 2021, in an older version, and has no counterpart for Android.
 - Android documents no such exchange of its own. Bouncy Castle 1.87 has SRP-6a and J-PAKE. No Rust library for J-PAKE was found.
 - `srp` 0.7.0-rc.3 and Bouncy Castle compute the shared secret alike and the session key and both proofs differently, so they work together only with formulas written by hand.
-- What is left is the same Rust library on both ends, compiled for Android, which brings native code and the NDK into apps that have neither. That is not worth a code shorter by four characters that is typed four times.
+- What is left is the same Rust library on both ends, compiled for Android, which brings native code and the NDK into apps that have neither. That is not worth a code shorter by four characters that is typed four times a week.
 
 This stage does not protect against someone who already controls the PC, the phone or the headset, and it does not cover the UAC prompt, which stays with stage 2.
 
