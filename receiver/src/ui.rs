@@ -23,6 +23,9 @@ const BLUE: Color32 = Color32::from_rgb(90, 160, 230);
 const PURPLE: Color32 = Color32::from_rgb(170, 130, 220);
 const TEAL: Color32 = Color32::from_rgb(70, 190, 190);
 
+/// The title of the window before anything connected.
+const WAITING: &str = "Waiting for a device";
+
 const CONNECT_HINT: &str = "Enter this address in the app under Connections and tap Join. Then press \
 Pair a device here and type the code it shows into the app. The phone must be on the same \
 network as this PC. If the app stays on \"connecting\", allow Conflux Receiver through the \
@@ -162,9 +165,9 @@ fn show_status(
         || hub.last_input_disconnect.is_some()
         || hub.last_image_end.is_some();
     let (color, title) = match (any_channel, was_connected) {
-        (true, _) => (GREEN, "Phone connected"),
-        (false, true) => (RED, "Phone disconnected"),
-        (false, false) => (AMBER, "Waiting for the phone"),
+        (true, _) => (GREEN, "Connected"),
+        (false, true) => (RED, "Disconnected"),
+        (false, false) => (AMBER, WAITING),
     };
 
     ui.add_space(10.0);
@@ -240,7 +243,7 @@ fn show_status(
         ui.add(egui::Label::new(RichText::new(path).monospace()).truncate());
     });
 
-    if title == "Waiting for the phone" {
+    if title == WAITING {
         ui.add_space(8.0);
         ui.label(RichText::new(CONNECT_HINT).weak());
     }
