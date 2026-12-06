@@ -9,6 +9,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.Process
+import android.os.SystemClock
 import android.provider.Settings
 import android.view.InputDevice
 import android.view.KeyEvent
@@ -200,6 +201,10 @@ class ImmersiveActivity : AppSystemActivity(), SettingsHost {
     private var lastEvent = "none"
     private var ticks = 0
 
+    /** From [SettingsHost]: the battery of the headset as it was last read. */
+    override val battery = BatteryWatch()
+    private var batteryReader: BatteryReader? = null
+
     // --- Start-up, in the order Spatial SDK calls it -----------------------
 
     override fun registerFeatures(): List<SpatialFeature> {
@@ -241,8 +246,11 @@ class ImmersiveActivity : AppSystemActivity(), SettingsHost {
                 "sound_pc=${QuestSettings.soundPc} sound_follows_input=${QuestSettings.soundFollowsInput} " +
                 "max_fps=${QuestSettings.maxFps} max_bitrate_kbps=${QuestSettings.maxBitrateKbps} " +
                 "lower_rate_without_input=${QuestSettings.lowerRateWithoutInput} " +
-                "frame_on=${QuestSettings.frameOn} frame_mm=${QuestSettings.frameMm}",
+                "frame_on=${QuestSettings.frameOn} frame_mm=${QuestSettings.frameMm} " +
+                "battery_in_header=${QuestSettings.batteryInHeader} battery_low_percent=${QuestSettings.batteryLowPercent} " +
+                "battery_warn_losing=${QuestSettings.batteryWarnLosing} battery_log=${QuestSettings.batteryLog}",
         )
+        guarded("battery reader") { batteryReader = BatteryReader(applicationContext) }
 
         for (id in InputDevice.getDeviceIds()) {
             val device = InputDevice.getDevice(id) ?: continue
@@ -1086,9 +1094,24 @@ class ImmersiveActivity : AppSystemActivity(), SettingsHost {
                 what.startsWith("image_") -> applyRates("settings")
                 // Every panel counts as moved, so that its place is stored now.
                 what.startsWith("keep_places") -> lastPlace.clear()
+                // So that a warning follows the settings at once.
+                what.startsWith("battery_") -> readBattery()
             }
         }
         render()
+    }
+
+    /** Reads the battery and writes what the reading is worth to the log. */
+    private fun readBattery() {
+        val reader = batteryReader ?: return
+        val lines = battery.take(
+            reader.read(),
+            SystemClock.elapsedRealtime(),
+            lowPercent = QuestSettings.batteryLowPercent,
+            warnLosing = QuestSettings.batteryWarnLosing,
+            log = QuestSettings.batteryLog,
+        )
+        for (line in lines) RemoteLog.log("BATTERY", line)
     }
 
     // --- The control panel and the settings panel --------------------------
@@ -1154,6 +1177,8 @@ class ImmersiveActivity : AppSystemActivity(), SettingsHost {
     private val refresh = object : Runnable {
         override fun run() {
             ticks++
+            // Every two seconds, starting with the first run.
+            if (ticks % 4 == 1) guarded("battery") { readBattery() }
             guarded("refresh") {
                 learnMonitors()
                 if (ticks % 4 == 0) {

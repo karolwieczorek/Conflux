@@ -3,6 +3,7 @@ package hypnagogia.conflux.quest
 import android.content.Context
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.os.SystemClock
 import android.text.InputType
 import android.view.Gravity
 import android.view.View
@@ -19,6 +20,7 @@ import hypnagogia.conflux.shared.RemoteLog
 import hypnagogia.conflux.shared.SecureLink
 import java.util.Locale
 import kotlin.concurrent.thread
+import kotlin.math.abs
 
 /** What the settings panel asks of the activity, which owns the panels, the input and the sound. */
 interface SettingsHost {
@@ -59,6 +61,9 @@ interface SettingsHost {
     fun resetLayout()
 
     fun closeSettings()
+
+    /** The battery of the headset as it was last read, with what follows from it. */
+    val battery: BatteryWatch
 }
 
 /**
@@ -91,6 +96,34 @@ class SettingsPanel(context: Context, private val host: SettingsHost) : PanelRoo
     /** What the last try to pair with a PC came to, in words. */
     private val pairingResults = HashMap<RemoteLog.Endpoint, String>()
 
+    /** The battery in the header, next to the button that closes the panel. */
+    private val headerBattery = TextView(context)
+
+    /** When the panel was last refreshed, which happens only while it is shown. */
+    private var refreshedAtMs = 0L
+
+    private var pulsing = false
+
+    /**
+     * Fades the battery in the header out and in while the battery is low.
+     * It is stepped by hand and not by an animator, because Android can turn
+     * animators off to save power, which is when this one is wanted.
+     */
+    private val pulse = object : Runnable {
+        override fun run() {
+            val now = SystemClock.uptimeMillis()
+            if (host.battery.warning != BatteryWarning.LOW || now - refreshedAtMs > PULSE_ENDS_AFTER_MS) {
+                pulsing = false
+                headerBattery.alpha = 1f
+                return
+            }
+            // From 1 down to 0 and back, once in a period.
+            val wave = abs(2f * (now % PULSE_MS) / PULSE_MS - 1f)
+            headerBattery.alpha = PULSE_DIM + (1f - PULSE_DIM) * wave
+            postDelayed(this, PULSE_STEP_MS)
+        }
+    }
+
     init {
         orientation = VERTICAL
         setBackgroundColor(BACKGROUND)
@@ -103,6 +136,10 @@ class SettingsPanel(context: Context, private val host: SettingsHost) : PanelRoo
             text("Conflux Quest v${QuestApp.version}", 13f, MUTED).apply { setPadding(dp(12), 0, 0, 0) },
             LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f),
         )
+        headerBattery.textSize = 13f
+        headerBattery.setTextColor(SECONDARY)
+        headerBattery.setPadding(dp(12), 0, dp(12), 0)
+        header.addView(headerBattery)
         header.addView(action("Close") { host.closeSettings() })
         addView(header, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
         addView(line(), LayoutParams(LayoutParams.MATCH_PARENT, dp(1)))
@@ -122,7 +159,29 @@ class SettingsPanel(context: Context, private val host: SettingsHost) : PanelRoo
 
     /** Called twice a second, and after anything changed. */
     fun refresh() {
+        showBattery()
         if (signature() != builtFrom) build() else for (update in updaters) update()
+    }
+
+    /**
+     * The battery in the header. It is yellow while the headset is plugged
+     * in and loses charge, and red and pulsing while the battery is low.
+     */
+    private fun showBattery() {
+        val battery = host.battery
+        headerBattery.text = battery.headerText(always = QuestSettings.batteryInHeader)
+        headerBattery.setTextColor(
+            when (battery.warning) {
+                BatteryWarning.LOW -> BATTERY_LOW
+                BatteryWarning.LOSING -> BATTERY_LOSING
+                BatteryWarning.NONE -> SECONDARY
+            },
+        )
+        refreshedAtMs = SystemClock.uptimeMillis()
+        if (battery.warning == BatteryWarning.LOW && !pulsing) {
+            pulsing = true
+            post(pulse)
+        }
     }
 
     // --- Pages -------------------------------------------------------------
@@ -150,6 +209,7 @@ class SettingsPanel(context: Context, private val host: SettingsHost) : PanelRoo
         navItem("Layout", PAGE_LAYOUT, null)
         navItem("Input", PAGE_INPUT, null)
         navItem("Image", PAGE_IMAGE, null)
+        navItem("Battery", PAGE_BATTERY, null)
         navItem("About", PAGE_ABOUT, null)
 
         content.removeAllViews()
@@ -158,6 +218,7 @@ class SettingsPanel(context: Context, private val host: SettingsHost) : PanelRoo
             PAGE_LAYOUT -> buildLayout()
             PAGE_INPUT -> buildInput()
             PAGE_IMAGE -> buildImage()
+            PAGE_BATTERY -> buildBattery()
             PAGE_ABOUT -> buildAbout()
             else -> Pcs.list.firstOrNull { it.endpoint.toString() == page }?.let { buildPc(it) }
         }
@@ -473,6 +534,70 @@ class SettingsPanel(context: Context, private val host: SettingsHost) : PanelRoo
         )
     }
 
+    private fun buildBattery() {
+        val battery = host.battery
+
+        heading("Headset")
+        val level = text("", 16f, TEXT)
+        updaters += { level.text = battery.levelText() }
+        row("Battery", { battery.stateText() }, level)
+        row("Power source", null, reported { battery.sourceText() })
+        row("Charge rate", { battery.rateDetail() }, reported { battery.rateText() })
+
+        heading("Details")
+        row("Temperature of the battery", null, reported { battery.temperatureText() })
+        row("Voltage of the battery", null, reported { battery.voltageText() })
+        row("Health", null, reported { battery.healthText() })
+        row("Charge cycles", null, reported { battery.cyclesText() })
+        row("Heat of the headset", null, reported { battery.heatText() })
+        row("Battery saver of the headset", null, reported { battery.saverText() })
+
+        heading("Show and warn")
+        row(
+            "Show the battery in the header",
+            null,
+            toggle({ QuestSettings.batteryInHeader }) {
+                QuestSettings.batteryInHeader = it
+                host.settingChanged("battery_in_header=$it")
+            },
+        )
+        row(
+            "Warn when the battery is low",
+            { "The header turns red and pulses." },
+            choice(listOf("Off" to 0, "10%" to 10, "20%" to 20), { QuestSettings.batteryLowPercent }) {
+                QuestSettings.batteryLowPercent = it
+                host.settingChanged("battery_low_percent=$it")
+            },
+        )
+        row(
+            "Warn when it loses charge while plugged in",
+            { "For a hub or a cable that brings less than the headset uses. The header turns yellow." },
+            toggle({ QuestSettings.batteryWarnLosing }) {
+                QuestSettings.batteryWarnLosing = it
+                host.settingChanged("battery_warn_losing=$it")
+            },
+        )
+        row(
+            "Write the battery to the log",
+            { "One line a minute, and one when the power is plugged in or out." },
+            toggle({ QuestSettings.batteryLog }) {
+                QuestSettings.batteryLog = it
+                host.settingChanged("battery_log=$it")
+            },
+        )
+    }
+
+    /** A value at the end of a row that is kept up to date, dimmer where the headset does not report it. */
+    private fun reported(read: () -> String): View {
+        val view = text("", 14f, SECONDARY)
+        updaters += {
+            val shown = read()
+            view.text = shown
+            view.setTextColor(if (shown == BatteryWatch.NOT_REPORTED) MUTED else SECONDARY)
+        }
+        return view
+    }
+
     private fun buildAbout() {
         heading("This app")
         row("Conflux Quest", null, text("v${QuestApp.version}", 14f, SECONDARY))
@@ -668,7 +793,18 @@ class SettingsPanel(context: Context, private val host: SettingsHost) : PanelRoo
         const val PAGE_LAYOUT = "page:layout"
         const val PAGE_INPUT = "page:input"
         const val PAGE_IMAGE = "page:image"
+        const val PAGE_BATTERY = "page:battery"
         const val PAGE_ABOUT = "page:about"
+
+        /** One fade out and in of the battery in the header. */
+        const val PULSE_MS = 1_200L
+        const val PULSE_STEP_MS = 60L
+
+        /** How much of the text is left at the dimmest point. */
+        const val PULSE_DIM = 0.3f
+
+        /** A panel that was not refreshed for this long is hidden, and the pulse ends. */
+        const val PULSE_ENDS_AFTER_MS = 2_000L
 
         // The colours of the control panel, so that the two read as one app.
         const val BACKGROUND = 0xF01B1F24.toInt()
@@ -681,5 +817,9 @@ class SettingsPanel(context: Context, private val host: SettingsHost) : PanelRoo
         const val TEXT = 0xFFE6E6E6.toInt()
         const val SECONDARY = 0xFFB4BAC4.toInt()
         const val MUTED = 0xFF8A8F98.toInt()
+
+        // The two warnings about the battery in the header.
+        const val BATTERY_LOSING = 0xFFF2C14E.toInt()
+        const val BATTERY_LOW = 0xFFF26D6D.toInt()
     }
 }

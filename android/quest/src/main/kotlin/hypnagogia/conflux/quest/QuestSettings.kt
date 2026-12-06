@@ -141,6 +141,20 @@ object QuestSettings {
 
     const val LOWER_FPS = 1
 
+    // --- Battery -----------------------------------------------------------
+
+    /** Whether the header of the settings panel shows the battery also while nothing is wrong with it. */
+    var batteryInHeader by BooleanSetting("battery_in_header", true)
+
+    /** The level in percent from which the battery counts as low, zero for no such warning. */
+    var batteryLowPercent by IntSetting("battery_low_percent", 20)
+
+    /** Whether it is a warning when the headset is plugged in and loses charge all the same. */
+    var batteryWarnLosing by BooleanSetting("battery_warn_losing", true)
+
+    /** Whether the readings of the battery go to the log. A warning goes there either way. */
+    var batteryLog by BooleanSetting("battery_log", true)
+
     // --- Per PC ------------------------------------------------------------
 
     /** The monitors [endpoint] listed last, empty before it listed any. */

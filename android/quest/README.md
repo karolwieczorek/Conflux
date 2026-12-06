@@ -2,6 +2,14 @@
 
 The client for the Quest 3, built with [Meta Spatial SDK](https://developers.meta.com/horizon/documentation/spatial-sdk/). It belongs to stages 6 to 8 of [ROADMAP.md](../../ROADMAP.md), and [docs/spatial-client-brief.md](../../docs/spatial-client-brief.md) is its starting point.
 
+**Version 0.2.4:**
+
+- A page **Battery** in the settings: the level of the battery of the headset, the power source, the rate at which it gains or loses charge, and details of the battery and of the heat of the headset.
+- The header of the settings shows the battery. It is yellow while the headset is plugged in and loses charge, and red and pulsing while the battery is low.
+- The readings of the battery go to the log.
+
+What a test should look at is in [the test of v0.2.4](#the-test-of-v024).
+
 **Version 0.2.3:**
 
 - The dash of the pairing code appears right after the fourth and the eighth character.
@@ -78,7 +86,10 @@ A column on the left chooses the page. The panel is worked with a controller or 
 - **Layout**: the width of a monitor panel, the distance of the starting layout, whether the places of the panels are kept across starts, whether the room is shown, and **Reset layout**, which puts every panel back in front of the user. Below them, whether the screens of the PC with the input get a frame, and how wide its bars are: 3, 6 or 12 mm.
 - **Input**: whether a left click turns input on, the pointer speed, whether the sound follows the input to another PC, whether the key service is on, with the buttons that open the settings of Android where it is turned on, a key that can stand in for the Windows key, and the two shortcuts.
 - **Image**: the highest frame rate and bit rate asked of the PCs, and **Lower rate**, which asks for one picture per second from the monitors of a PC that does not have the input.
+- **Battery**: the level of the battery of the headset and what it is doing, the power source, and the charge rate, which is the current into the battery as the mean of the last half minute. Below them the temperature and the voltage of the battery, its health and its charge cycles, the heat of the headset and whether its battery saver is on. A value the headset does not report says `not reported`. Then the switches: whether the header shows the battery, the level from which it counts as low (off, 10% or 20%), whether losing charge while plugged in is a warning, and whether the readings go to the log.
 - **About**: the versions, the PC that gets the logs, and how many log lines were lost.
+
+The header of the panel shows the battery next to **Close**, as `84% · charging`. While the headset is plugged in and loses charge all the same, as with a hub that brings less than the headset uses, it is yellow. While the battery is low and nothing fills it, it is red and pulses. A warning is shown also when the switch for the header is off.
 
 In the column, next to the name of a PC, `input` and `sound` say which PC has them, `not paired` marks a PC the headset is not paired with, and `pair again` one whose pairing ends within a day.
 
@@ -130,6 +141,8 @@ The sound is played through the [audio protocol](../../docs/audio-protocol.md). 
 - **The mouse and the keyboard for the panels of the app** while input is off. A mouse connected to the headset does not reach the panels at all, so the settings are worked with a controller or a pinch of the hand.
 - **The sound of more than one PC at a time**, a volume of its own, and a codec for slow connections.
 - **Changing the shortcuts.** The settings show them and cannot change them. Ctrl+Alt+F2, which swapped the two monitor panels up to v0.1.2, is still taken by the app and does nothing.
+- **A warning about the battery outside the settings.** It is in the header of the settings panel and nowhere else.
+- **The battery of the controllers.** Spatial SDK 0.15.0 has no call for it.
 - A handle to move a panel, modelled on the interface of the headset.
 - A panel that is resized by hand. One width applies to all monitor panels.
 
@@ -169,11 +182,21 @@ The headset is not connected by cable, so the logs sent to the receiver are the 
 | `FOCUS` | Focus of the window of the activity (`window=`), of the control panel (`control=`) and of the settings panel (`settings=`) |
 | `LIFECYCLE` | Activity state changes, and `session=` for the state of the VR session. `resume` also carries the state of the key service, as do the `QUEST` lines of the two buttons that open Android's settings: `keyservice=` for whether it runs, `listed=` for whether Android has it switched on, and `restricted_settings=`, which was meant to say `allowed`, `ignored` when the dialog was shown, or `errored` when the setting is blocked, and on the Quest 3 always says `unknown:SecurityException` |
 | `AUDIO` | `started` with the sample rate and the size of the player's buffer, `ended` with the reason, `unsupported` for a receiver without sound. Every five seconds: the bit rate, `received_ms`, `dropped_ms` for sound thrown away because the player was full, `waiting_ms` for sound in the player, `starts` for how often sound began on an empty player, and `underruns` |
+| `BATTERY` | Every value the headset gives about its battery, as it gave it, with `none` for one it does not give: the level, the status, the power source, the current now and as the headset's own mean, the voltage, the temperature, the health, the charge cycles, the charge and the energy the battery holds, the time until it is full, the thermal status and the battery saver. With them `rate_ma`, the mean current of the last half minute, `losing` and `warning`. `reason=` says why the line was written: `start`, `minute`, `plugged_in` or `unplugged`. A line with `warning=` and `was=` when a warning begins or ends. `unreadable` once for a call that failed |
 | `ERROR` | A caught exception with the step it happened in |
 
 An uncaught exception is written to a file on the headset and sent as `CRASH` lines on the next start, so after a crash the app has to be started once more. A crash inside the native library of the SDK leaves no such record; the last `QUEST` line then shows how far the start got.
 
 As everywhere in the project, a key that types a character is logged without saying which one.
+
+## The test of v0.2.4
+
+Nothing about the battery was run on a headset before this version. What the headset has to show:
+
+1. **Which values does it report?** The line `BATTERY ... reason=start` has `none` for every value the headset does not give, and the page **Battery** says `not reported` for it.
+2. **Does the current have the sign and the unit that Android defines?** `current_ua` should be positive while the battery charges and negative on battery, in microamperes. **Charge rate** and the warning about losing charge rest on that. Pulling the cable out and putting it back gives the lines `reason=unplugged` and `reason=plugged_in` to compare.
+3. **Does the header warn?** Yellow while the headset is plugged in and loses charge. Red and pulsing needs a battery at 20% or below that nothing fills.
+4. **Does the row of the battery saver follow the battery saver of the headset?**
 
 ## The test of v0.2.0
 
