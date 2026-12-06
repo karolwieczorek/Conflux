@@ -203,19 +203,23 @@ For measurements, here and in stage 5, we assume about 30–60 FPS for the deskt
 
 **Goal:** only devices the user paired can connect to a receiver, and everything between them travels encrypted.
 
-Today the receiver takes every connection that reaches its port, and nothing is encrypted. The keys sent can spell a password, the image can show one, and whoever connects controls the PC. In the local network that reaches everyone in the network. To a PC elsewhere the connection runs through Tailscale, which encrypts it but does not tell the receiver which device is allowed.
+Before this stage the receiver took every connection that reached its port, and nothing was encrypted. The keys sent can spell a password, the image can show one, and whoever connects controls the PC. In the local network that reaches everyone in the network. To a PC elsewhere the connection runs through Tailscale, which encrypts it but does not tell the receiver which device is allowed.
 
 The number of this stage is not its place in the order. It can be done at any time, and it has to be done before the receiver answers the UAC prompt, the open item of stage 2, because such a receiver hands the whole PC to whoever reaches it.
 
-It was built on 2026-12-06 as v0.2.0 of the receiver, the phone app and the Quest client. The phone app was run on a phone the same day, and the Quest client has not been run yet. The exchange is described in [docs/pairing-protocol.md](docs/pairing-protocol.md).
+It was built on 2026-12-06 and ran on both devices the same day: receiver v0.2.1, phone app and Quest client v0.2.3. The exchange is described in [docs/pairing-protocol.md](docs/pairing-protocol.md). The stage is closed for now, and what is left of it is the boxes below that are not ticked.
 
-What was tried on the PC: the tests of the receiver, with a client that speaks its own TLS, and the tests of the apps, against a receiver made up with the TLS of Java. Then the apps' side against the receiver itself on the loopback address, again with the TLS of Java in place of that of Android: pairing, a wrong code, the question for the version and a log connection worked, and that connection got X25519.
+| | Phone, Android 15, through Tailscale | Quest 3, Android 14, local network |
+|---|---|---|
+| Key of the app in the key store of Android | made, and kept across an update of the app | made |
+| TLS 1.3 with the receiver | yes, key exchange X25519 | yes, key exchange not read |
+| Refused before it was paired | yes | yes |
+| Paired with one code | yes | yes |
+| Let in without a code afterwards | yes, after a restart of the app and of the receiver | not tried |
+| Cut off when removed from the list while connected | yes, three connections within 0.3 s | not tried |
+| Round trip of input, median | about 20 ms | 5.0 ms, against 4.3 ms with v0.1.8 the day before |
 
-What the first run on a phone showed, on 2026-12-06, with a Xiaomi 23049PCD8G with Android 15, receiver v0.2.0 and the PC reached through Tailscale, read from the log of the receiver: the app made its key in the key store of Android, TLS 1.3 came up between the TLS of Android and the receiver with the key exchange X25519, the phone was paired with the code, and after a restart of the app it was let in without a code. Input, image and logs ran inside it, and the round trip of input was about 20 ms in the median. The app ended twice with an error at Switch screen, because closing a TLS connection writes to the network and the main thread must not. Phone app v0.2.1 mends that and has not been run yet.
-
-Not tried: the Quest client, a wrong code and the end of a pairing on a device, and removing a device while it is connected.
-
-A box below is ticked only for what a device confirmed, so nearly all of them are open, also where the code is written.
+Recorded traffic: 45 seconds between the Quest and the PC with two monitors, input and sound running, 5.2 MB of data. None of the bytes that travelled in the open before, no line of text and no start of an H.264 picture was in it, and its entropy was 7.9995 bits per byte. No connection was opened in that time, so the recording does not hold the start of one.
 
 Settled on 2026-12-05:
 
@@ -230,54 +234,56 @@ Settled on 2026-12-06:
 - What 12 characters hold against, with 32 possible characters each, which is about 10^18 codes. A listener sees nothing of the code. Guessing by connecting is hopeless. A device that puts itself in between at the moment of pairing gets one proof from the app and can then try codes on its own computer, without the receiver noticing. That is estimated, not measured, at about two years for one strong graphics card. A code is good for five minutes at most, and finding it in that time would take about two hundred thousand such cards. The protection against such a device is the cost and not an impossibility, and with so short a time the cost is out of reach.
 - The code is not stretched for now, that is, not put through a slow function such as PBKDF2 before the proof. Stretching would make every guess about a million times dearer, as four more characters would, at the price of a second at pairing, a number of rounds to choose and a salt. Either can be added later.
 - A short code checked with a password-authenticated key exchange, as TeamViewer does with SRP, is the step after this one and not part of this stage. It is taken up when the project has users, or when the interest in it grows, and the protection is worth its price. Today nothing is protected at all, so the plain way gives nearly all of the gain, and the exchange would only complicate it.
-- The code is typed. The receiver shows it in three groups of four characters, from an alphabet without characters that are easily taken for each other, such as 0 and O, or 1, I and l. The app takes capital and small letters alike and skips spaces and dashes.
+- The code is typed. The receiver shows it in three groups of four characters, from an alphabet without characters that are easily taken for each other, such as 0 and O, or 1, I and l. The field in the app puts the dashes in by itself, right after the fourth and the eighth character, makes the letters capital ones and ends at twelve characters. The app does not know which characters a code can have: it sends what was typed, and the receiver says whether it is the code.
 - The first version does without a physical keyboard for the field of the code. In the headset the code is typed the way the address of a PC is typed today. The keyboard is wanted and comes later.
 - A wrong try is an attempt to pair with a wrong proof. A connection that ends before it sent a proof is not one. The tries are counted for the code, and not for each device.
 - Pairing works only while the receiver shows its pairing window, and every opening of that window makes a new code. The window shows the code, the time left and a button for a new code, and closes itself after five minutes. While it is closed the receiver has no code and pairs nothing. A code matters only at pairing, and a new one disconnects no device that is paired.
 - A pairing lasts a week to begin with. After that the device is paired again, with a new code. That is long enough not to be a nuisance and short enough not to be too dangerous. An earlier version of this plan gave the week to the code, which was a misunderstanding: it was always meant for the pairing.
 - The week counts from the moment of pairing, and not from the last connection. Pairing a device again before the week is over starts a new week. A device that is still paired can do that without a walk to the PC, since it shows the screen with the code.
 - When a pairing ends, the receiver closes the open connections of that device at once. The app warns a day before.
-- A code is good for every device paired while the window is open, so the phone and the headset can be paired in one go.
+- A pairing window pairs one device and closes with it. The next device gets a new window and a new code. This replaces the first idea of the same day, one code for every device while the window is open.
 - After three wrong tries the code stops working, and the receiver does not make a new one by itself, as had been settled the day before. The window says that there were three wrong tries, and the user makes a new code there. Until then no device can be paired. Someone in the network can so keep the user from pairing while the window is open, and the window is where the user sees it.
 - A device that is not paired and connects while the window is closed is told that pairing is not open on that PC.
 - The list of paired devices names each one by its model and the kind of app, with the day it was paired and the time it last connected. A device gets no name from the user.
 - Removing a device from the list closes its open connections at once.
 - When a receiver shows another key than the one the app paired with, the app gives no warning. It treats the receiver as one it is not paired with and asks for the code. The key it knew is replaced when the new pairing succeeds.
 - The logs of an app need the pairing like every other connection. Until a device is paired its logs wait in the file on the device, as they do today without a connection, so trouble with pairing itself shows only in the log of the receiver.
-- The order of work: the receiver and the apps are built first and tried on the devices, and the document of the protocol, with what exactly the proof covers, is read by the user afterwards. The new receiver first runs on a second port next to the old one, and the phone is paired with it before the headset is touched.
 
 Choosing:
 
 - [x] Check that the TLS library builds in the receiver with the Rust toolchain used here on Windows. It does: rustls with aws-lc-rs, and no further tool had to be installed.
-- [ ] Check that TLS 1.3 connects from the phone and from the Quest.
+- [x] Check that TLS 1.3 connects from the phone and from the Quest. It does from both.
 - [x] Write down exactly what the proof covers, in a document of the protocol. That much is a design of our own, made of parts from libraries. It is in [docs/pairing-protocol.md](docs/pairing-protocol.md#the-proof), for the user to read.
 
 Building:
 
-- [ ] Give the receiver a key of its own, made on its first start and kept, and every app one of its own, kept in the key store of Android.
-- [ ] Pair a device with one code. For the week that the pairing lasts, the receiver and the device know each other by their keys and connect without a question.
+- [x] Give the receiver a key of its own, made on its first start and kept, and every app one of its own, kept in the key store of Android.
+- [x] Pair a device with one code. Afterwards the receiver and the device know each other by their keys and connect without a question.
 - [ ] End a pairing after a week and close the connections of the device at that moment. Show in the app and in the receiver how long each pairing still lasts, and warn in the app a day before.
 - [ ] After the first version, let the code be typed with a keyboard connected to the headset. Today the keys of such a keyboard reach the window of the activity and no panel, and the settings, where the field will be, are worked with a controller or a hand.
 - [ ] Make pairing possible without sitting at the PC. The code is on the screen of the PC, which a device that is not paired does not show yet. The first device of a PC is therefore paired where its screen can be seen some other way, at the PC itself or through the client of a cloud PC. A further device can read the code on a device that is paired already and shows that screen.
-- [ ] Refuse every connection from a device that is not paired, for all five kinds of connection: input, image, sound, the question for the version, and logs.
-- [ ] Put all five inside TLS. In the apps every connection is opened in the shared module, in five places, and in the receiver all arrive in one, so the change has few places to go.
-- [ ] List the paired devices in the window of the receiver and let one be removed there. Let the app forget a receiver.
-- [ ] Prefer the key exchange that resists a quantum computer, X25519 together with ML-KEM, where both ends have it, and fall back to X25519 where they do not. Show in the app and in the receiver which one a connection got.
-- [ ] Say plainly, on both sides, when a connection is refused and why: not paired, or a version too old.
+- [x] Refuse every connection from a device that is not paired, for all five kinds of connection: input, image, sound, the question for the version, and logs.
+- [x] Put all five inside TLS. In the apps every connection is opened in the shared module, in five places, and in the receiver all arrive in one, so the change has few places to go.
+- [x] List the paired devices in the window of the receiver and let one be removed there.
+- [ ] Let the app forget a receiver. It is built as Unpair and was not tried.
+- [ ] Prefer the key exchange that resists a quantum computer, X25519 together with ML-KEM, where both ends have it, and fall back to X25519 where they do not. Show in the app and in the receiver which one a connection got. The phone got X25519. What the Quest got was not read.
+- [x] Say plainly, on both sides, when a connection is refused because the device is not paired.
+- [ ] Say it as plainly when a version is too old. An app from before v0.2.0 is refused as one that does not speak TLS, which was not tried on a device.
 - [ ] Say in the app when the receiver did not prove that it knows the code. With the code typed correctly that is the sign of a device in between. Closing the pairing window, or a new code, then makes a guessed one worthless.
-- [ ] Never log a key or a pairing code.
+- [x] Never log a key or a pairing code. The logs of the day the devices were paired hold nothing of the shape of a code.
 
 Measuring:
 
 - [ ] Measure the time to open a connection in the local network and through Tailscale. A change of the monitor opens a new one, so that is where the user would feel it.
-- [ ] Measure the round trip of input and the pictures per second against the unprotected ones.
-- [ ] Record the traffic and check that it shows no key and no picture.
+- [x] Measure the round trip of input against the unprotected one. From the Quest it is 5.0 ms in the median, against 4.3 ms the day before.
+- [ ] Compare the pictures per second, which depend on what the screen shows, on the same picture.
+- [x] Record the traffic and check that it shows no key and no picture.
 
 **Done when:** a device that was not paired cannot connect, recorded traffic shows nothing readable, pairing a new device takes one code, and working is not noticeably slower than before.
 
 Every protocol changes, so an older app and an older receiver no longer work with the new ones. By [docs/versioning.md](docs/versioning.md) this is the step to v0.2.0 for the receiver, the phone app and the Quest client together.
 
-What is known, from documentation and with nothing tried: rustls, a TLS library for Rust, has the exchange with ML-KEM and can prefer it. Whether the TLS of Android offers it on Android 14 and 15 could not be confirmed, so the first version most likely ends with X25519 from the apps, encrypted and safe today and not proof against a quantum computer. The exchange with ML-KEM protects recorded traffic from being decrypted years later. What is missing here first is any protection at all.
+rustls, the TLS library of the receiver, has the key exchange with ML-KEM and prefers it, and got it against a client of its own. The phone with Android 15 got X25519, which is encrypted and safe today and not proof against a quantum computer. The exchange with ML-KEM protects recorded traffic from being decrypted years later.
 
 A short code of six to eight digits was the other way, and it needs a password-authenticated key exchange from a library on both sides. The libraries were looked at on 2026-12-06, in documentation and in source, with nothing built:
 
@@ -301,4 +307,4 @@ This stage does not protect against someone who already controls the PC, the pho
 
 We make each decision in the stage that provides the data needed to assess it. Settled so far: Kotlin for the Android app, Rust with egui for the Windows side, and TCP for input, whose round trip measured 4 to 7 ms while the mouse was moving.
 
-Stages 2 to 4 work and each has a few open items, listed above. Stage 5, several PCs on Android, is under way: two PCs are connected at once and switched by touch, and the rest of its list is open.
+Stages 2 to 4 work and each has a few open items, listed above. Stage 5, several PCs on Android, is under way: two PCs are connected at once and switched by touch, and the rest of its list is open. Stage 9, protected connections, works on the phone and on the Quest 3 and is closed for now, with a few items open.
