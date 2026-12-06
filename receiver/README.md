@@ -33,9 +33,9 @@ To pair a device:
 
 1. Press **Pair a device** in the window of the receiver. A window opens with a code of twelve characters in three groups, such as `ABCD-EFGH-2345`.
 2. Type the code into the app, at the PC it is to be paired with. Capital and small letters are the same, and the dashes can be left out.
-3. The window names the device once it is paired.
+3. The window closes once the device is paired, and the device is on the list behind **Paired devices**.
 
-The receiver pairs only while that window is open. The window closes by itself after five minutes, and every opening makes a new code, so a code lives for five minutes at most. One code pairs every device that types it in that time, so a phone and a headset can be paired in one go. Closing the window or making a new code disconnects nobody: a code matters only at the moment of pairing.
+The receiver pairs only while that window is open. A window pairs one device and closes with it, and it closes by itself after five minutes. Every opening makes a new code, so a code pairs one device and lives for five minutes at most. Closing the window or making a new code disconnects nobody: a code matters only at the moment of pairing.
 
 After three wrong tries the code stops working. The window says so and where the last wrong try came from, and **New code** makes another. Nothing is paired until then. A wrong try is a proof made with a wrong code. A connection that ends before it sent a proof is not counted.
 

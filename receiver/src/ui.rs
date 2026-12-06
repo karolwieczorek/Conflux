@@ -317,7 +317,8 @@ fn show_events(ui: &mut egui::Ui, hub: &Hub) {
 }
 
 /// The pairing window: the code, how long it lasts, and what happened to it.
-/// It is open exactly as long as the receiver pairs.
+/// It is open exactly as long as the receiver pairs, and gone once a device
+/// is paired.
 fn show_pairing(context: &egui::Context, hub: &mut Hub, gate: &mut Gate) {
     let Some(window) = gate.trust.window() else {
         return;
@@ -327,7 +328,6 @@ fn show_pairing(context: &egui::Context, hub: &mut Hub, gate: &mut Gate) {
     let stopped = window.stopped();
     let last_wrong_from = window.last_wrong_from.clone();
     let wrong_tries = window.wrong_tries;
-    let paired = window.paired.clone();
 
     let mut open = true;
     let mut new_code = false;
@@ -354,8 +354,8 @@ fn show_pairing(context: &egui::Context, hub: &mut Hub, gate: &mut Gate) {
                 ui.label(RichText::new(&code).monospace().size(34.0).strong());
                 ui.add_space(8.0);
                 ui.label(format!(
-                    "The code pairs every device until this window closes, in {}. A device \
-                     stays paired for a week.",
+                    "The code pairs one device. This window closes when it has, or by itself \
+                     in {}. A device stays paired for a week.",
                     clock(left)
                 ));
                 if wrong_tries > 0 {
@@ -368,9 +368,6 @@ fn show_pairing(context: &egui::Context, hub: &mut Hub, gate: &mut Gate) {
                         ),
                     );
                 }
-            }
-            for name in &paired {
-                ui.colored_label(GREEN, format!("Paired: {name}"));
             }
             ui.add_space(8.0);
             ui.horizontal(|ui| {

@@ -73,7 +73,7 @@ An app does not go on, whatever the receiver answers, when the certificate of th
 
 ## Pairing
 
-The receiver pairs only while its pairing window is open. Opening the window makes a code, and closing it throws the code away. The window closes by itself after five minutes.
+The receiver pairs only while its pairing window is open. Opening the window makes a code, and closing it throws the code away. The window closes when a device was paired, so a code pairs one device, and by itself after five minutes.
 
 A code has 12 characters out of these 32: `23456789ABCDEFGHJKLMNPQRSTUVWXYZ`. They are the digits and the capital letters without `0`, `O`, `1` and `I`. The receiver takes them from the random numbers of the system. It shows the code in three groups of four with dashes between them. The app turns small letters into capital ones and drops dashes and spaces before it uses the code. It does not know which characters a code can have: it sends whatever twelve letters and digits were typed, and the receiver says whether they are the code.
 
@@ -116,7 +116,7 @@ For the code `ABCDEFGH2345`, an app fingerprint of the bytes 0 to 31 and a recei
 ## Rules for the receiver
 
 - Let in only a device whose certificate is on the list of paired devices and whose week is not over. Tell every other device so in the opening line and take nothing from it but a try to pair.
-- Pair only while the pairing window is open, and make a new code with every opening.
+- Pair only while the pairing window is open, and make a new code with every opening. Close the window when a device was paired.
 - Count a wrong try when a proof arrives that does not hold. A connection that ends before it sent a proof is not a try. Count the tries for the code, and not for each device.
 - After three wrong tries pair nothing with that code, also not with the right proof. Say so in the window, with the address of the last wrong try, and wait for the user to make a new code.
 - End a pairing a week after it was made, counted from the moment of pairing and not from the last connection. Close the open connections of the device at that moment.

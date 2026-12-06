@@ -109,14 +109,13 @@ pub enum Attempt {
 }
 
 /// The pairing window while it is open: the code and what happened to it.
+/// It pairs one device.
 pub struct Window {
     code: String,
     opened: Instant,
     pub wrong_tries: u8,
     /// Where the last wrong try came from.
     pub last_wrong_from: Option<String>,
-    /// The names of the devices paired with this code.
-    pub paired: Vec<String>,
 }
 
 impl Window {
@@ -126,7 +125,6 @@ impl Window {
             opened: Instant::now(),
             wrong_tries: 0,
             last_wrong_from: None,
-            paired: Vec::new(),
         }
     }
 
@@ -277,7 +275,8 @@ impl Trust {
     }
 
     /// Checks the proof a device sent with the code of the open window, and
-    /// pairs the device when it holds. `peer` is where the try came from.
+    /// pairs the device when it holds, which closes the window. `peer` is
+    /// where the try came from.
     pub fn try_pair(
         &mut self,
         device: &Fingerprint,
@@ -310,8 +309,11 @@ impl Trust {
         let mut proof = [0u8; 32];
         proof.copy_from_slice(answer.as_ref());
 
+        // A window pairs one device. With that done it closes, and its
+        // code is gone: the next device gets a window and a code of its own.
+        self.window = None;
+
         let name = clean_name(name);
-        window.paired.push(name.clone());
         // Pairing again starts a new week for a device that is known.
         self.devices.retain(|known| &known.fingerprint != device);
         let paired = Device {
@@ -591,10 +593,15 @@ pub mod tests {
             }
             other => panic!("{other:?}"),
         }
-        assert_eq!(trust.window().unwrap().paired, ["phone"]);
-
-        trust.close_window();
+        // That was the one device of this window: it has closed, and the
+        // same code pairs no other.
         assert!(!trust.window_open());
+        let other = [9u8; 32];
+        let again = super::proof(CODE, ROLE_APP, &other, &receiver);
+        assert_eq!(
+            trust.try_pair(&other, "headset", &again, "peer", 0),
+            Attempt::NotOpen
+        );
         // A device that is paired stays paired when the window closes.
         assert!(matches!(
             trust.standing(&DEVICE, 1),
@@ -685,6 +692,7 @@ pub mod tests {
         assert_eq!(trust.ended(100 + week), [DEVICE]);
         assert!(trust.ended(100 + week - 1).is_empty());
 
+        trust.open_window_with(CODE);
         trust.try_pair(&DEVICE, "phone", &right, "peer", 100 + week);
         assert_eq!(trust.devices.len(), 1);
         assert_eq!(

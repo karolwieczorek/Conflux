@@ -278,6 +278,12 @@ fn pairs_with_the_code_and_then_lets_the_device_in() {
         hub::info_line().trim_end()
     );
 
+    // The window closed with that pairing, so the same code pairs no other device.
+    assert_eq!(
+        Device::new().pair(server.port, &server.fingerprint, CODE),
+        [secure::NOT_OPEN]
+    );
+
     // Another device is still turned away.
     let (_, answer) = Device::new().connect(server.port);
     assert!(answer.contains("paired=0"), "{answer}");
@@ -450,6 +456,13 @@ fn serves_for_the_cross_check() {
         done,
         "no device paired and sent a line of log in {seconds} s"
     );
-    assert_eq!(gate.trust.window().unwrap().wrong_tries, 1);
+    // The one wrong try was noted, and the pairing closed the window.
+    let wrong_tries = lock(&hub)
+        .events
+        .iter()
+        .filter(|note| note.message.starts_with("wrong pairing code"))
+        .count();
+    assert_eq!(wrong_tries, 1);
+    assert!(!gate.trust.window_open());
     assert_eq!(gate.trust.devices[0].name, "Test phone, test app");
 }

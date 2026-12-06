@@ -1,6 +1,6 @@
 [package]
 name = "conflux-receiver"
-version = "0.2.0"
+version = "0.2.1"
 edition = "2024"
 description = "Receives input and logs from the paired Conflux apps over TLS and sends them the image and the sound of the PC"
 publish = false
