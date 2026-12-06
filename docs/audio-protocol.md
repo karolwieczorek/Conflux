@@ -10,6 +10,8 @@ The sound has its own TCP connection, opened by the client to the same port as e
 
 The connection exists only while the client plays the sound. The receiver starts capturing when it is opened and stops when it ends, so a client that plays no sound costs the PC nothing.
 
+Since v0.2.0 the connection runs inside TLS and opens with the two lines of the [pairing protocol](pairing-protocol.md). `CFXA` and everything described here follow those lines.
+
 A receiver from before v0.1.2 does not know these bytes. It takes the connection for one that sends logs and never answers it. A client therefore asks the receiver first what it speaks, as described in [info-protocol.md](info-protocol.md), and opens a sound connection only when the answer names the key `audio`.
 
 ## Messages

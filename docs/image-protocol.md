@@ -8,6 +8,8 @@ The image has its own TCP connection, opened by the phone to the same port as in
 
 The connection exists only while the app shows the image. The receiver starts capturing and encoding when it is opened and stops when it ends, so using the app for input alone costs the PC nothing.
 
+Since v0.2.0 the connection runs inside TLS and opens with the two lines of the [pairing protocol](pairing-protocol.md). `CFXV` and everything described here follow those lines.
+
 ## Messages
 
 After `CFXV` the phone sends the protocol version, currently `2`, and what it asks for. Numbers are little-endian. Version 2 added the list of monitors.
