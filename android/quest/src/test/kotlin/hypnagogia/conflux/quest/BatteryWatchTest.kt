@@ -172,7 +172,7 @@ class BatteryWatchTest {
                 powerSave = false,
             ),
         )
-        assertEquals("34.5 °C", watch.temperatureText())
+        assertEquals("34.5 °C · normal", watch.temperatureText())
         assertEquals("4.21 V", watch.voltageText())
         assertEquals("Good", watch.healthText())
         assertEquals("212", watch.cyclesText())
@@ -180,6 +180,27 @@ class BatteryWatchTest {
         assertEquals("Off", watch.saverText())
         // A headset that does not count its cycles says zero as well.
         assertEquals(BatteryWatch.NOT_REPORTED, watchOf(plugged(84, 420).copy(cycles = 0)).cyclesText())
+    }
+
+    @Test
+    fun theTemperatureIsPlacedOnTheScaleOfCharging() {
+        fun at(tenths: Int) = watchOf(plugged(84, 420).copy(temperatureTenthsC = tenths))
+        assertEquals(BatteryTemperature.COLD, at(99).temperatureBand())
+        assertEquals(BatteryTemperature.NORMAL, at(100).temperatureBand())
+        assertEquals(BatteryTemperature.NORMAL, at(449).temperatureBand())
+        assertEquals(BatteryTemperature.WARM, at(450).temperatureBand())
+        assertEquals(BatteryTemperature.WARM, at(599).temperatureBand())
+        assertEquals(BatteryTemperature.HOT, at(600).temperatureBand())
+
+        // What the first test on the headset showed.
+        assertEquals("43.0 °C · normal", at(430).temperatureText())
+        assertEquals("46.0 °C · warm", at(460).temperatureText())
+        assertTrue(at(460).temperatureDetail().startsWith("Warm."))
+        assertEquals("-5.0 °C · cold", at(-50).temperatureText())
+
+        val unknown = watchOf(plugged(84, 420))
+        assertNull(unknown.temperatureBand())
+        assertEquals("", unknown.temperatureDetail())
     }
 
     @Test

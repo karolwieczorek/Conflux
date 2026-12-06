@@ -64,6 +64,18 @@ interface SettingsHost {
 
     /** The battery of the headset as it was last read, with what follows from it. */
     val battery: BatteryWatch
+
+    /**
+     * Opens the page of Android's settings that says how much of the battery
+     * each app used. False when the system started no such page.
+     */
+    fun openBatteryUsage(): Boolean
+
+    /**
+     * Opens the page of Android's settings about the battery use of this
+     * app, or failing that the page about this app, which leads there.
+     */
+    fun openAppBatteryUsage(): Boolean
 }
 
 /**
@@ -95,6 +107,9 @@ class SettingsPanel(context: Context, private val host: SettingsHost) : PanelRoo
 
     /** What the last try to pair with a PC came to, in words. */
     private val pairingResults = HashMap<RemoteLog.Endpoint, String>()
+
+    /** Said on the page of the battery when a page of Android's settings did not open. */
+    private var usageNote: String? = null
 
     /** The battery in the header, next to the button that closes the panel. */
     private val headerBattery = TextView(context)
@@ -545,12 +560,38 @@ class SettingsPanel(context: Context, private val host: SettingsHost) : PanelRoo
         row("Charge rate", { battery.rateDetail() }, reported { battery.rateText() })
 
         heading("Details")
-        row("Temperature of the battery", null, reported { battery.temperatureText() })
+        val temperature = text("", 14f, SECONDARY)
+        updaters += {
+            temperature.text = battery.temperatureText()
+            temperature.setTextColor(
+                when (battery.temperatureBand()) {
+                    BatteryTemperature.NORMAL -> SECONDARY
+                    BatteryTemperature.COLD, BatteryTemperature.WARM -> BATTERY_LOSING
+                    BatteryTemperature.HOT -> BATTERY_LOW
+                    null -> MUTED
+                },
+            )
+        }
+        row("Temperature of the battery", { battery.temperatureDetail() }, temperature)
         row("Voltage of the battery", null, reported { battery.voltageText() })
         row("Health", null, reported { battery.healthText() })
         row("Charge cycles", null, reported { battery.cyclesText() })
         row("Heat of the headset", null, reported { battery.heatText() })
         row("Battery saver of the headset", null, reported { battery.saverText() })
+
+        heading("What uses the battery")
+        row(
+            "Usage by app",
+            { usageNote ?: "Android counts how much of the battery each app used. The buttons open its pages for that." },
+            action("All apps") {
+                usageNote = "The headset did not open that page.".takeUnless { host.openBatteryUsage() }
+                refresh()
+            },
+            action("This app") {
+                usageNote = "The headset did not open that page.".takeUnless { host.openAppBatteryUsage() }
+                refresh()
+            },
+        )
 
         heading("Show and warn")
         row(

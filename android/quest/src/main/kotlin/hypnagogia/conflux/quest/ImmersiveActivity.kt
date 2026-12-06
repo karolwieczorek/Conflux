@@ -1018,15 +1018,61 @@ class ImmersiveActivity : AppSystemActivity(), SettingsHost {
 
     /** Opens the page of Android about this app, where a phone keeps "Allow restricted settings". */
     override fun openAppInfo() {
+        startAppInfo()
+    }
+
+    private fun startAppInfo(): Boolean {
         step("opening the app info ${keyServiceState()}")
         val request = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))
-        openFirst(
+        return openFirst(
             "app info",
             handlersOf(request).filter { it.packageName == ANDROID_SETTINGS } + listOf(
                 ComponentName(ANDROID_SETTINGS, "$ANDROID_SETTINGS.applications.InstalledAppDetails"),
             ),
             data = request.data,
         )
+    }
+
+    /**
+     * From [SettingsHost]: opens the page of Android's settings that says
+     * how much of the battery each app used. Android requires a device to
+     * have it. Whether the headset shows it is not known before a test.
+     */
+    override fun openBatteryUsage(): Boolean {
+        step("opening the battery usage")
+        logSettingsApp()
+        val request = Intent(Intent.ACTION_POWER_USAGE_SUMMARY)
+        return openFirst(
+            "battery usage",
+            // After what the settings app itself answers with, the names this
+            // page has had in Android, in case the question finds nothing.
+            handlersOf(request).filter { it.packageName == ANDROID_SETTINGS } + listOf(
+                ComponentName(ANDROID_SETTINGS, "$ANDROID_SETTINGS.Settings\$PowerUsageSummaryActivity"),
+                ComponentName(ANDROID_SETTINGS, "$ANDROID_SETTINGS.fuelgauge.PowerUsageSummary"),
+            ),
+            data = null,
+            action = request.action,
+        )
+    }
+
+    /**
+     * From [SettingsHost]: opens the page of Android's settings about the
+     * battery use of this app. Should the headset not have it, the page
+     * about this app is opened, which has the entry "App battery usage".
+     */
+    override fun openAppBatteryUsage(): Boolean {
+        step("opening the battery usage of this app")
+        logSettingsApp()
+        val request = Intent(ACTION_APP_BATTERY_USAGE, Uri.parse("package:$packageName"))
+        val opened = openFirst(
+            "app battery usage",
+            handlersOf(request).filter { it.packageName == ANDROID_SETTINGS } + listOf(
+                ComponentName(ANDROID_SETTINGS, "$ANDROID_SETTINGS.fuelgauge.AdvancedPowerUsageDetailActivity"),
+            ),
+            data = request.data,
+            action = request.action,
+        )
+        return opened || startAppInfo()
     }
 
     /** The activities that answer [request], whoever they belong to. Logged, because the test cannot look. */
@@ -1046,27 +1092,34 @@ class ImmersiveActivity : AppSystemActivity(), SettingsHost {
     /**
      * Starts the first of [candidates] that the system accepts, and logs what
      * happened to each. An accepted start is no proof that the page is shown,
-     * so the user has the last word.
+     * so the user has the last word. Returns whether one was started.
      */
-    private fun openFirst(what: String, candidates: List<ComponentName>, data: Uri?) {
+    private fun openFirst(
+        what: String,
+        candidates: List<ComponentName>,
+        data: Uri?,
+        action: String? = Intent.ACTION_MAIN,
+    ): Boolean {
         for (component in candidates.distinct()) {
             try {
-                val intent = Intent(Intent.ACTION_MAIN).setComponent(component).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                val intent = Intent(action).setComponent(component).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 if (data != null) intent.setData(data)
                 startActivity(intent)
                 step("$what: started ${component.flattenToShortString()}")
-                return
+                return true
             } catch (e: Exception) {
                 step("$what: ${component.flattenToShortString()} refused: ${e.javaClass.simpleName}: ${e.message}")
             }
         }
         step("$what: nothing could be started")
+        return false
     }
 
     /**
-     * Logs which pages Android's settings app has for accessibility and for
-     * its start, once per run of the app. Their names differ between versions
-     * of Android, and the log is the only way to learn them from a headset.
+     * Logs which pages Android's settings app has for accessibility, for its
+     * start and for the battery, once per run of the app. Their names differ
+     * between versions of Android, and the log is the only way to learn them
+     * from a headset.
      */
     private fun logSettingsApp() {
         if (settingsAppLogged) return
@@ -1077,9 +1130,10 @@ class ImmersiveActivity : AppSystemActivity(), SettingsHost {
             step("$ANDROID_SETTINGS has ${activities.size} activities")
             val wanted = activities.filter {
                 it.name.contains("ccessib") || it.name.endsWith(".Settings") || it.name.contains("Homepage") ||
-                    it.name.contains("InstalledAppDetails")
+                    it.name.contains("InstalledAppDetails") || it.name.contains("ower") ||
+                    it.name.contains("attery") || it.name.contains("fuelgauge")
             }
-            for (activity in wanted.take(30)) {
+            for (activity in wanted.take(60)) {
                 step("$ANDROID_SETTINGS activity ${activity.name} exported=${activity.exported} enabled=${activity.enabled}")
             }
         }
@@ -1643,6 +1697,9 @@ class ImmersiveActivity : AppSystemActivity(), SettingsHost {
 
         /** The settings app of Android itself, which the headset has but does not show in its menus. */
         const val ANDROID_SETTINGS = "com.android.settings"
+
+        /** The request for the battery use of one app. Android has it, and the SDK for apps does not name it. */
+        const val ACTION_APP_BATTERY_USAGE = "android.settings.VIEW_ADVANCED_POWER_USAGE_DETAIL"
 
         /** The name under which Android keeps whether an app may have settings such as an accessibility service. */
         const val OP_RESTRICTED_SETTINGS = "android:access_restricted_settings"

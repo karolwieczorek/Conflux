@@ -73,6 +73,20 @@ data class BatteryReading(
         get() = if (source != null) source != Source.NONE else status == Status.CHARGING || status == Status.FULL
 }
 
+/**
+ * Where a temperature of the battery stands. The lines are those of the
+ * JEITA guideline for charging lithium-ion batteries, which chargers are
+ * built to: full charging from 10 to 45 °C, less on either side of that,
+ * and none below 0 or above 60 °C. Where the headset draws its own lines is
+ * not known.
+ */
+enum class BatteryTemperature(val label: String) {
+    COLD("cold"),
+    NORMAL("normal"),
+    WARM("warm"),
+    HOT("hot"),
+}
+
 /** What about the battery is worth a warning. */
 enum class BatteryWarning(val label: String) {
     NONE("none"),
@@ -211,8 +225,30 @@ class BatteryWatch {
         }
     }
 
-    fun temperatureText(): String =
-        reading?.temperatureTenthsC?.let { String.format(Locale.ROOT, "%.1f °C", it / 10f) } ?: NOT_REPORTED
+    fun temperatureBand(): BatteryTemperature? {
+        val tenths = reading?.temperatureTenthsC ?: return null
+        return when {
+            tenths < 100 -> BatteryTemperature.COLD
+            tenths < 450 -> BatteryTemperature.NORMAL
+            tenths < 600 -> BatteryTemperature.WARM
+            else -> BatteryTemperature.HOT
+        }
+    }
+
+    /** The temperature with the word for where it stands, as `43.0 °C · normal`. */
+    fun temperatureText(): String {
+        val tenths = reading?.temperatureTenthsC ?: return NOT_REPORTED
+        return String.format(Locale.ROOT, "%.1f °C", tenths / 10f) + " · " + temperatureBand()?.label
+    }
+
+    /** What that word means for the battery. */
+    fun temperatureDetail(): String = when (temperatureBand()) {
+        BatteryTemperature.COLD -> "Cold. Below 10 °C a battery of this kind is charged slower, and below 0 °C not at all."
+        BatteryTemperature.NORMAL -> "Normal is 10 to 45 °C. Above that a battery of this kind is charged slower or not at all."
+        BatteryTemperature.WARM -> "Warm. From 45 °C a battery of this kind is charged slower or not at all."
+        BatteryTemperature.HOT -> "Hot. From 60 °C a battery of this kind is not charged."
+        null -> ""
+    }
 
     fun voltageText(): String =
         reading?.voltageMv?.let { String.format(Locale.ROOT, "%.2f V", it / 1000f) } ?: NOT_REPORTED
@@ -279,7 +315,8 @@ class BatteryWatch {
         return "level=${now.percent.orNone()} status=${now.status.label} plugged=${now.source?.label.orNone()} " +
             "current_ua=${now.currentUa.orNone()} current_avg_ua=${now.averageCurrentUa.orNone()} " +
             "rate_ma=${rateMa.orNone()} losing=$losing voltage_mv=${now.voltageMv.orNone()} " +
-            "temp_c=${temperature.orNone()} health=${now.health?.label.orNone()} cycles=${now.cycles.orNone()} " +
+            "temp_c=${temperature.orNone()} temp=${temperatureBand()?.label.orNone()} " +
+            "health=${now.health?.label.orNone()} cycles=${now.cycles.orNone()} " +
             "charge_uah=${now.chargeUah.orNone()} energy_nwh=${now.energyNwh.orNone()} " +
             "full_in_ms=${now.fullInMs.orNone()} thermal=${now.thermal.orNone()} " +
             "power_save=${now.powerSave.orNone()} warning=${warning.label} reason=$reason"
