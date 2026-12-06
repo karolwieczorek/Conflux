@@ -24,8 +24,8 @@ android {
         minSdk = 34
         targetSdk = 34
         // The scheme is described in docs/versioning.md.
-        versionCode = 10
-        versionName = "0.2.0"
+        versionCode = 11
+        versionName = "0.2.1"
 
         // The PC joined on the first start, so that the first test needs no
         // typing in the headset. It comes from local.properties, because an

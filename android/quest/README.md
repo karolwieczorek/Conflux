@@ -2,7 +2,18 @@
 
 The client for the Quest 3, built with [Meta Spatial SDK](https://developers.meta.com/horizon/documentation/spatial-sdk/). It belongs to stages 6 to 8 of [ROADMAP.md](../../ROADMAP.md), and [docs/spatial-client-brief.md](../../docs/spatial-client-brief.md) is its starting point.
 
-**Version 0.2.0 was built and has not been run.** It protects the connections: every one of them is TLS 1.3, and the headset has to be paired with the receiver of a PC before it gets anything from it. It works only with a receiver of v0.2.0, and a receiver of v0.2.0 only with it. What a test of it should look at is in [the test of v0.2.0](#the-test-of-v020).
+**Version 0.2.1:**
+
+- Switching a monitor or the sound off no longer ends the app.
+
+**Version 0.2.0:**
+
+- Every connection is TLS 1.3.
+- The headset has to be paired with the receiver of a PC, on the page of that PC in the settings. A pairing lasts a week.
+- The control panel and the column of the settings say how the headset stands with each PC.
+- It works only with a receiver of v0.2, and a receiver of v0.2 only with it.
+
+What a test should look at is in [the test of v0.2.0](#the-test-of-v020).
 
 **Versions 0.1.0 to 0.1.2 were run on a Quest 3**, on 2026-11-25. In v0.1.2 two monitor panels, the mouse, the keyboard, the moving of panels and the sound of the PC work. What the tests showed is in the [brief](../../docs/spatial-client-brief.md#what-the-tests-of-the-client-showed).
 
