@@ -10,12 +10,15 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod audio;
+mod desktop;
 #[cfg(test)]
 mod flow_tests;
+mod helper;
 mod hub;
 mod input;
 mod keys;
 mod monitors;
+mod pipe;
 mod secure;
 mod system_input;
 mod trust;
@@ -64,8 +67,15 @@ pub struct Receiver {
 }
 
 fn main() -> eframe::Result {
+    // The same program is the helper for the secure desktop, when the
+    // scheduled task of the system account starts it as such. It has no
+    // window then and listens on no network.
+    let arguments: Vec<String> = env::args().skip(1).collect();
+    if arguments.first().map(String::as_str) == Some(helper::FLAG) {
+        std::process::exit(helper::main(&arguments[1..]));
+    }
     // There is no console to report to, so a failed start is shown in the window.
-    ui::run(start(env::args().skip(1)))
+    ui::run(start(arguments.into_iter()))
 }
 
 fn start(args: impl Iterator<Item = String>) -> Result<Receiver, String> {
@@ -110,6 +120,12 @@ fn start(args: impl Iterator<Item = String>) -> Result<Receiver, String> {
         data.display()
     ));
     let hub = Arc::new(Mutex::new(hub));
+    // The tests start receivers too, and none of them is to reach for the
+    // helper of the PC it runs on.
+    if !cfg!(test) {
+        let link = desktop::Link::start(Arc::clone(&hub));
+        hub::lock(&hub).desktop = link;
+    }
     let gate = Arc::new(Mutex::new(Gate::new(trust)));
     hub::serve(listener, Arc::clone(&hub), Arc::clone(&gate), config);
     Ok(Receiver {

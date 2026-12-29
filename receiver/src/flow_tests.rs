@@ -466,3 +466,125 @@ fn serves_for_the_cross_check() {
     assert!(!gate.trust.window_open());
     assert_eq!(gate.trust.devices[0].name, "Test phone, test app");
 }
+
+/// Reads messages of the image protocol until one of `kind` comes, and
+/// returns its first payload byte: the flags of a picture, the codec of the
+/// parameter sets. An error message of the receiver fails the test.
+fn next_image_message(stream: &mut ClientStream, kind: u8) -> u8 {
+    let mut bytes = |count: usize| {
+        let mut buffer = vec![0u8; count];
+        stream.read_exact(&mut buffer).unwrap();
+        buffer
+    };
+    loop {
+        let found = bytes(1)[0];
+        let first = match found {
+            // Parameter sets: codec, length, data.
+            1 => {
+                let head = bytes(5);
+                bytes(u32::from_le_bytes(head[1..5].try_into().unwrap()) as usize);
+                head[0]
+            }
+            // A picture: flags, timestamp, length, data.
+            2 => {
+                let head = bytes(9);
+                bytes(u32::from_le_bytes(head[5..9].try_into().unwrap()) as usize);
+                head[0]
+            }
+            3 => {
+                let length = u16::from_le_bytes(bytes(2).try_into().unwrap());
+                panic!(
+                    "the receiver said: {}",
+                    String::from_utf8_lossy(&bytes(length.into()))
+                );
+            }
+            4 => 0,
+            // The monitors: count, shown, five bytes each.
+            5 => {
+                let head = bytes(2);
+                bytes(usize::from(head[0]) * 5);
+                head[0]
+            }
+            other => panic!("unknown message {other}"),
+        };
+        if found == kind {
+            return first;
+        }
+    }
+}
+
+/// Waits for the start of a capture, which is its parameter sets and a
+/// keyframe, and returns how long both took.
+fn next_capture(stream: &mut ClientStream) -> (Duration, Duration) {
+    let started = Instant::now();
+    next_image_message(stream, 1);
+    let config = started.elapsed();
+    while next_image_message(stream, 2) & 1 == 0 {}
+    (config, started.elapsed())
+}
+
+/// The whole way of the image when the input goes to another desktop and
+/// comes back, with everything real except that desktop: a helper in a
+/// thread of the test, which runs as the user, says that the input went to
+/// `Winlogon` and captures the desktop of the user instead. It captures the
+/// screen of this PC for some seconds and keeps nothing of it. Run it by
+/// hand, with `--ignored --nocapture`.
+#[test]
+#[ignore = "captures the screen of this PC with ffmpeg for some seconds"]
+fn shows_another_desktop_through_a_helper() {
+    use crate::desktop::{Link, Status};
+    use crate::{helper, video};
+
+    let server = server("flow-helper");
+    let desktop = Arc::new(Mutex::new(Some("Default".to_string())));
+    let command = format!(
+        "ffmpeg {}",
+        video::secure_ffmpeg_args(0, 30, 8_000, video::DEFAULT_ENCODER).join(" ")
+    );
+    let pipe = helper::tests::start(Arc::clone(&desktop), command);
+    let link = Link::start_for_test(&pipe, Arc::clone(&server.hub));
+    lock(&server.hub).desktop = link;
+    wait_for("the helper to answer", || {
+        lock(&server.hub).desktop.view().status == Status::Ready
+    });
+
+    let device = server.paired_device();
+    let (mut stream, _) = device.connect(server.port);
+    // Version 2, the first monitor, 30 pictures per second, the default bit rate.
+    stream
+        .write_all(b"CFXV\x02\x00\x1e\x00\x00\x00\x00")
+        .unwrap();
+    next_image_message(&mut stream, 5);
+    let (config, keyframe) = next_capture(&mut stream);
+    println!("  ordinary desktop: parameter sets after {config:?}, keyframe after {keyframe:?}");
+
+    *desktop.lock().unwrap() = Some("Winlogon".to_string());
+    let (config, keyframe) = next_capture(&mut stream);
+    println!("  other desktop:    parameter sets after {config:?}, keyframe after {keyframe:?}");
+    assert_eq!(
+        lock(&server.hub).desktop.view().other_desktop.as_deref(),
+        Some("Winlogon")
+    );
+
+    *desktop.lock().unwrap() = Some("Default".to_string());
+    let (config, keyframe) = next_capture(&mut stream);
+    println!("  ordinary again:   parameter sets after {config:?}, keyframe after {keyframe:?}");
+
+    drop(stream);
+    wait_for("the end of the image", || {
+        server
+            .notes()
+            .iter()
+            .any(|note| note.starts_with("image ended"))
+    });
+    // The helper tells through the receiver how each of its captures ended.
+    wait_for("the word of the helper", || {
+        server
+            .notes()
+            .iter()
+            .any(|note| note.contains("the receiver closed it after"))
+    });
+    for note in server.notes() {
+        println!("  # {note}");
+    }
+}

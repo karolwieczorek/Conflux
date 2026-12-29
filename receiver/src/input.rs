@@ -6,6 +6,7 @@ use std::io::{self, BufReader, ErrorKind, Read};
 use std::sync::Mutex;
 use std::time::Duration;
 
+use crate::desktop::Routed;
 use crate::hub::{self, Hub};
 use crate::keys::{self, WindowsKey};
 use crate::secure::{self, Cut, Stream};
@@ -45,6 +46,11 @@ impl Button {
 
     fn from_wire(value: u8) -> Option<Button> {
         Button::ALL.get(usize::from(value).checked_sub(1)?).copied()
+    }
+
+    /// The button whose number, counted from zero, is `index`.
+    pub fn from_index(index: usize) -> Option<Button> {
+        Button::ALL.get(index).copied()
     }
 
     fn name(self) -> &'static str {
@@ -286,8 +292,14 @@ pub fn run(stream: &mut Stream, peer: &str, hub: &Mutex<Hub>, cut: &Cut) {
         return;
     }
 
-    hub::lock(hub).input_connected(peer);
-    let mut session = Session::new(SystemInput);
+    let link = {
+        let mut hub = hub::lock(hub);
+        hub.input_connected(peer);
+        std::sync::Arc::clone(&hub.desktop)
+    };
+    // Input goes to the desktop this receiver is on, and through the helper
+    // while the secure desktop has it.
+    let mut session = Session::new(Routed::new(SystemInput, link));
     let reason = loop {
         let message = match Message::read(&mut reader) {
             Ok(message) => message,

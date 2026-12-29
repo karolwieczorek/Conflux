@@ -1,6 +1,6 @@
 [package]
 name = "conflux-receiver"
-version = "0.2.1"
+version = "0.2.2"
 edition = "2024"
 description = "Receives input and logs from the paired Conflux apps over TLS and sends them the image and the sound of the PC"
 publish = false
@@ -15,4 +15,22 @@ rustls = "0.23.48"
 aws-lc-rs = "1.19"
 # Makes the certificate of the receiver on its first start.
 rcgen = { version = "0.14.11", default-features = false, features = ["aws_lc_rs"] }
-windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Graphics_Gdi", "Win32_UI_Input_KeyboardAndMouse"] }
+windows-sys = { version = "0.61", features = [
+    "Win32_Foundation",
+    "Win32_Graphics_Gdi",
+    "Win32_UI_Input_KeyboardAndMouse",
+    # The helper for the secure desktop: a process of the system account in the
+    # session of the user, and the named pipe the receiver reaches it by.
+    "Win32_Security",
+    "Win32_Security_Authorization",
+    "Win32_Storage_FileSystem",
+    "Win32_System_Com",
+    "Win32_System_IO",
+    "Win32_System_JobObjects",
+    "Win32_System_Pipes",
+    "Win32_System_RemoteDesktop",
+    "Win32_System_StationsAndDesktops",
+    "Win32_System_SystemInformation",
+    "Win32_System_Threading",
+    "Win32_UI_Shell",
+] }

@@ -41,6 +41,7 @@ The Android app is in the [android](android/README.md) folder and the Windows si
 - A first client for the Quest 3, built with Meta Spatial SDK, is in [android/quest](android/quest/README.md). In the headset it shows two monitors of a PC as panels that can be moved, and sends the PC the input of a mouse and a keyboard connected to the headset.
 - The receiver sends the sound of the PC, in the format of [docs/audio-protocol.md](docs/audio-protocol.md), and the Quest client plays it.
 - A receiver lets in only paired devices, over TLS 1.3. This is described in [docs/pairing-protocol.md](docs/pairing-protocol.md).
+- The UAC prompt and the lock screen of Windows show in the image and are answered from the headset, through a helper of the receiver.
 
 The order of work and the completion criteria for each stage are described in [ROADMAP.md](ROADMAP.md).
 
@@ -54,8 +55,9 @@ The port of a receiver still does not belong on the internet. Reach a PC outside
 
 - **The Windows key and system shortcuts.** Android and the headset keep the Windows key, Alt+Tab and the like for themselves. They reach the PC only while the accessibility service **Conflux key capture** is turned on in the settings of the phone or of the headset. Such a service is handed every key before the system sees it. How to turn it on is in the README of the [phone app](android/README.md#system-shortcuts) and of the [Quest client](android/quest/README.md#the-windows-key).
 - **Task Manager and other programs that run as administrator.** Windows lets input reach them only from a receiver that was itself started as administrator. Every paired device then controls those windows too. More is in the README of the [receiver](receiver/README.md#mouse-and-keyboard-input).
+- **The UAC prompt and the lock screen.** Windows shows them where only the system account reaches. A receiver started as administrator shows them and takes input for them once its helper is installed, which runs as the system account. Every paired device can then answer a UAC prompt, and so has the rights of an administrator on that PC. More is in the README of the [receiver](receiver/README.md#the-uac-prompt-and-the-lock-screen).
 
-Conflux works without these two. Each makes it more complete, and each is for the user to decide.
+Conflux works without these three. Each makes it more complete, and each is for the user to decide.
 
 ## License
 
