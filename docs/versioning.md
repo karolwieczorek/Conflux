@@ -26,13 +26,15 @@ A version is written `vX.Y.Z`.
 
 When `Y` grows, `Z` starts again at 0. When `X` grows, `Y` and `Z` do.
 
-The `v` is part of the name of a version wherever it is written for people, and of its tag once versions are tagged in git, as is the custom there. Build files hold the number without it.
+The `v` is part of the name of a version wherever it is written for people, and of its tag in git, as is the custom there. Build files hold the number without it.
 
-## The remotes and the node
+## The remotes and the nodes
 
-`X` and `Y` belong to the whole project. The remotes and the node always carry the same ones and move to a new `Y` together, also when only one of them changed.
+All remotes have one version, whatever their platform, and all nodes have one. A new version of the remotes is a new version of each of them, also of one in which nothing changed.
 
-`Z` is counted by each of them separately, because they change at different times. It tells whether a copy is the latest one: a node that was copied to another PC is out of date when the `Z` of the node has grown since, and not when only a remote changed.
+`X` and `Y` belong to the whole project. The remotes and the nodes always carry the same ones and move to a new `Y` together, also when only one side changed.
+
+`Z` is counted by the two sides separately, because they change at different times. It tells whether a copy is the latest one: a node that was copied to another PC is out of date when the `Z` of the nodes has grown since, and not when only the remotes changed.
 
 Two rules follow:
 
@@ -43,9 +45,21 @@ The protocols keep version numbers of their own, which the two sides compare whe
 
 ## Where the version is kept
 
-- **Remote Android:** `versionName` in `remote/android/build.gradle.kts`. `versionCode` next to it is a number Android needs to tell a newer build from an older one. It grows by one with every version and means nothing else.
-- **Remote Horizon OS:** `versionName` and `versionCode` in `remote/horizon-os/build.gradle.kts`. It counts a `Z` of its own, like the other two, and started at v0.1.0.
-- **The node:** `version` in `node/Cargo.toml`.
+- **The remotes:** `conflux.remote.version` in `remote/gradle.properties`. `conflux.remote.versionCode` next to it is a number Android needs to tell a newer build from an older one. It grows by one with every version and means nothing else.
+- **The nodes:** `version` in `node/Cargo.toml`.
+
+## Tags and releases
+
+A version is released by pushing its tag. There is one tag for the nodes and one for the remotes, and none for a single platform:
+
+| Tag | Files of the release |
+|---|---|
+| `node-v0.2.3` | `conflux-node-windows-v0.2.3.exe` |
+| `remote-v0.2.8` | `conflux-remote-android-v0.2.8.apk` and `conflux-remote-horizon-os-v0.2.8.apk` |
+
+GitHub then runs the tests, builds the files and publishes the release. Nobody is asked before it is public. The tag has to name the version the build file holds, or nothing is built. The workflows are `release-node.yml` and `release-remote.yml` in `.github/workflows`.
+
+Android takes an APK as an update only when it is signed with the same key as the installed app. The workflow takes that key from the secret `ANDROID_DEBUG_KEYSTORE` of the repository, which holds the file `debug.keystore` in Base64, and publishes nothing when an APK is signed with another one.
 
 ## Where the version is shown
 
@@ -59,6 +73,8 @@ The protocols keep version numbers of their own, which the two sides compare whe
 The scheme starts with v0.1.0 for both Remote Android, the only app then, and the node.
 
 Before it the app had two-part versions, from 0.1 to 0.9, and the node stayed at 0.1.0 throughout. The app that was 0.9 is v0.1.0. Documents written before the change, such as the [stage 1 results](stage-1-results.md), name the versions as they were then.
+
+Up to v0.2.4 of Remote Android and v0.2.7 of Remote Horizon OS each remote counted a `Z` of its own. v0.2.8 is the first version they share.
 
 ## Former names
 

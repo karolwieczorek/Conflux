@@ -2,6 +2,10 @@
 
 Conflux Remote for Horizon OS, the system of the Quest 3, built with [Meta Spatial SDK](https://developers.meta.com/horizon/documentation/spatial-sdk/). It belongs to stages 6 to 8 of [ROADMAP.md](../../ROADMAP.md), and [docs/spatial-client-brief.md](../../docs/spatial-client-brief.md) is its starting point.
 
+**Version 0.2.8:**
+
+- The version number is the same as that of Remote Android.
+
 **Version 0.2.7:**
 
 - The app is called Conflux Remote, and what was called the receiver of a PC is called its node.

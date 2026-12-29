@@ -1,0 +1,78 @@
+name: CI
+
+# Checks every pushed branch, so that a problem shows before the branch is
+# merged. Tags are left to the release workflows, which run the tests themselves.
+on:
+  push:
+    branches: ["**"]
+
+permissions:
+  contents: read
+
+# A new push to a branch cancels the checks still running for the old one.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  node-windows:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: node
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: node
+
+      - name: Check formatting
+        run: cargo fmt --check
+
+      - name: Run Clippy
+        run: cargo clippy --release --all-targets --locked -- -D warnings
+
+      # In release mode, because that is what is passed on, and a race between
+      # threads has shown there and not in a debug build.
+      - name: Run tests
+        run: cargo test --release --locked
+
+  # Both remotes and the module they share are one Gradle project.
+  remotes:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: remote
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "25"
+          cache: gradle
+
+      - name: Run tests and build both apps
+        run: sh ./gradlew testDebugUnitTest assembleDebug --console=plain
+
+  # Lints the workflows, including the shell in run: steps (with shellcheck).
+  # The release workflows run only on a tag, so this is their only check before.
+  actionlint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Run actionlint
+        uses: docker://rhysd/actionlint:1.7.12@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667
+        with:
+          args: -color

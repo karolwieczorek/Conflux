@@ -18,9 +18,9 @@ android {
         // TLS 1.3, which every connection uses, exists since API 29.
         minSdk = 29
         targetSdk = 37
-        // The scheme is described in docs/versioning.md.
-        versionCode = 22
-        versionName = "0.2.4"
+        // Every remote has the version that remote/gradle.properties holds.
+        versionCode = providers.gradleProperty("conflux.remote.versionCode").get().toInt()
+        versionName = providers.gradleProperty("conflux.remote.version").get()
     }
 
     compileOptions {

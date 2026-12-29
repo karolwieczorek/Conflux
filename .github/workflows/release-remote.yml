@@ -1,0 +1,106 @@
+name: Release remotes
+
+# Pushing a tag such as remote-v0.2.8 tests and builds every remote and
+# publishes the release, with nothing to confirm. A remote for a new platform is
+# one more file here, or one more job, which publish then waits for.
+on:
+  push:
+    tags: ["remote-v[0-9]+.[0-9]+.[0-9]+"]
+
+permissions:
+  contents: read
+
+jobs:
+  # Remote Android and Remote Horizon OS, which are one Gradle project.
+  android:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+        working-directory: remote
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check that the tag names the version in gradle.properties
+        run: |
+          version=$(sed -n 's/^conflux\.remote\.version=//p' gradle.properties)
+          if [ "$GITHUB_REF_NAME" != "remote-v$version" ]; then
+            echo "::error::The tag is $GITHUB_REF_NAME, but remote/gradle.properties has version $version"
+            exit 1
+          fi
+
+      # Android takes an APK as an update only when the same key signed it.
+      # Gradle signs with the key it finds at this path, and makes a new one
+      # when there is none.
+      - name: Put the signing key in place
+        env:
+          KEYSTORE: ${{ secrets.ANDROID_DEBUG_KEYSTORE }}
+        run: |
+          if [ -z "$KEYSTORE" ]; then
+            echo "::error::The secret ANDROID_DEBUG_KEYSTORE is not set"
+            exit 1
+          fi
+          mkdir -p ~/.android
+          printf '%s' "$KEYSTORE" | base64 --decode > ~/.android/debug.keystore
+
+      # No cache here: a release is built from scratch.
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "25"
+
+      - name: Run tests and build both apps
+        run: sh ./gradlew testDebugUnitTest assembleDebug --console=plain
+
+      - name: Check the signatures and name the files
+        env:
+          # The SHA-256 of the certificate that every APK so far is signed with.
+          # It is no secret: it is in each of them.
+          CERTIFICATE: 1efbd7462fb20f1d827e0f9e1373c01bfb71a480df1a25853ad70216b84e3a54
+        run: |
+          apksigner=$(printf '%s\n' "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -n 1)
+          for platform in android horizon-os; do
+            apk="$platform/build/outputs/apk/debug/$platform-debug.apk"
+            if ! "$apksigner" verify --print-certs "$apk" | grep "SHA-256 digest: $CERTIFICATE"; then
+              echo "::error::$apk is not signed with the key of the installed apps"
+              exit 1
+            fi
+            cp "$apk" "../conflux-remote-$platform-${GITHUB_REF_NAME#remote-}.apk"
+          done
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: android
+          path: conflux-remote-*.apk
+          if-no-files-found: error
+          retention-days: 1
+
+  # Apart from the build, so that no code of a dependency runs with the right to
+  # write to the repository.
+  publish:
+    needs: android
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: files
+          merge-multiple: true
+
+      # The notes start at the last release of the remotes, not at one of a node.
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          previous=$(gh release list --limit 100 --json tagName \
+            --jq 'map(.tagName | select(startswith("remote-v"))) | first // empty')
+          gh release create "$GITHUB_REF_NAME" files/* \
+            --verify-tag \
+            --title "Conflux Remote ${GITHUB_REF_NAME#remote-}" \
+            --generate-notes ${previous:+--notes-start-tag "$previous"}

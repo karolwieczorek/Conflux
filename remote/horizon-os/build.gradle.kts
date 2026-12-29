@@ -25,9 +25,9 @@ android {
         // SDK set both numbers to 34.
         minSdk = 34
         targetSdk = 34
-        // The scheme is described in docs/versioning.md.
-        versionCode = 17
-        versionName = "0.2.7"
+        // Every remote has the version that remote/gradle.properties holds.
+        versionCode = providers.gradleProperty("conflux.remote.versionCode").get().toInt()
+        versionName = providers.gradleProperty("conflux.remote.version").get()
 
         // The PC joined on the first start, so that the first test needs no
         // typing in the headset. It comes from local.properties, because an
