@@ -1,28 +1,28 @@
 # Pairing protocol
 
-How a connection between an app and a receiver is protected, and how a device is paired with a receiver. This is stage 9 of [ROADMAP.md](../ROADMAP.md). It came with v0.2.0 of the receiver, the phone app and the Quest client.
+How a connection between an app and a node is protected, and how a device is paired with a node. This is stage 9 of [ROADMAP.md](../ROADMAP.md). It came with v0.2.0 of the node, Remote Android and Remote Horizon OS.
 
 Every connection of the other protocols runs inside what is described here: [input](input-protocol.md), [image](image-protocol.md), [sound](audio-protocol.md), [info](info-protocol.md) and the logs.
 
-No cryptography was written for this. TLS is that of rustls in the receiver and that of Android in the apps. The hash, the HMAC and the random numbers come from the same libraries. What is our own is what the proof of pairing is computed over, and it is written down below so that it can be checked.
+No cryptography was written for this. TLS is that of rustls in the node and that of Android in the apps. The hash, the HMAC and the random numbers come from the same libraries. What is our own is what the proof of pairing is computed over, and it is written down below so that it can be checked.
 
 ## Transport
 
-A connection is TCP to the one port of the receiver, 47800 by default, and TLS 1.3 on top of it. Older versions of TLS are refused by both sides.
+A connection is TCP to the one port of the node, 47800 by default, and TLS 1.3 on top of it. Older versions of TLS are refused by both sides.
 
-Both sides show a certificate, and no authority vouches for either. The receiver makes its key and a certificate signed with that key on its first start. An app makes its own on its first start and keeps the key in the key store of Android, which does not give it out. Both keys are ECDSA keys on the curve P-256.
+Both sides show a certificate, and no authority vouches for either. The node makes its key and a certificate signed with that key on its first start. An app makes its own on its first start and keeps the key in the key store of Android, which does not give it out. Both keys are ECDSA keys on the curve P-256.
 
 A side is known by its certificate. Wherever this document speaks of the fingerprint of a side, it is the SHA-256 of that certificate as it was sent, in DER.
 
-Neither side checks a chain of certificates, since there is none. What TLS does check is that each side holds the key of the certificate it shows. Which certificates are welcome is decided after the handshake: by the receiver from its list of paired devices, and by the app from the receivers it is paired with.
+Neither side checks a chain of certificates, since there is none. What TLS does check is that each side holds the key of the certificate it shows. Which certificates are welcome is decided after the handshake: by the node from its list of paired devices, and by the app from the nodes it is paired with.
 
-Every connection does a whole handshake. The receiver hands out nothing to resume a session with, so both certificates are shown every time.
+Every connection does a whole handshake. The node hands out nothing to resume a session with, so both certificates are shown every time.
 
-The receiver prefers the key exchange X25519 with ML-KEM-768, which also holds against a quantum computer, and falls back to X25519 and the usual curves. Which one a connection got is in its opening line.
+The node prefers the key exchange X25519 with ML-KEM-768, which also holds against a quantum computer, and falls back to X25519 and the usual curves. Which one a connection got is in its opening line.
 
 ## The opening lines
 
-After the handshake the app sends one line of text and the receiver answers with one. Both are UTF-8, end in `\n`, hold `key=value` pairs separated by spaces, and are at most 256 bytes long. A side skips keys it does not know.
+After the handshake the app sends one line of text and the node answers with one. Both are UTF-8, end in `\n`, hold `key=value` pairs separated by spaces, and are at most 256 bytes long. A side skips keys it does not know.
 
 The app sends:
 
@@ -33,9 +33,9 @@ app=0.2.0 client=quest
 | Key | Meaning |
 |---|---|
 | `app` | The version of the app, without the `v` |
-| `client` | `phone` or `quest` |
+| `client` | `phone` for Remote Android, `quest` for Remote Horizon OS |
 
-The receiver answers a device that is paired:
+The node answers a device that is paired:
 
 ```
 receiver=0.2.0 paired=1 ends=1797000000 kx=X25519MLKEM768
@@ -49,12 +49,12 @@ receiver=0.2.0 paired=0 reason=unknown pairing=closed
 
 | Key | Meaning |
 |---|---|
-| `receiver` | The version of the receiver, without the `v` |
+| `receiver` | The version of the node, without the `v`. The key is the [former name](versioning.md#former-names) of the node |
 | `paired` | `1` when the device may go on, `0` when it may not |
 | `ends` | When the pairing ends, in seconds since the Unix epoch |
 | `kx` | The key exchange of this connection |
-| `reason` | `unknown` for a device the receiver does not know, `ended` for one whose week is over |
-| `pairing` | `open` while the pairing window of the receiver is open, `closed` otherwise |
+| `reason` | `unknown` for a device the node does not know, `ended` for one whose week is over |
+| `pairing` | `open` while the pairing window of the node is open, `closed` otherwise |
 
 After its line a paired device sends the four bytes that say what the connection is, as before v0.2.0, and the connection goes on as its own protocol describes:
 
@@ -63,33 +63,33 @@ After its line a paired device sends the four bytes that say what the connection
 | `CFXI` | Input |
 | `CFXV` | Image |
 | `CFXA` | Sound |
-| `CFXQ` | The question for the version of the receiver |
+| `CFXQ` | The question for the version of the node |
 | `CFXP` | Pairing |
 | anything else | Logs, which start with a line of text |
 
-A device that is not paired may open one kind only, `CFXP`. The receiver closes every other connection of such a device without an answer. The app does not have to wait for the answer of the receiver before it sends its four bytes.
+A device that is not paired may open one kind only, `CFXP`. The node closes every other connection of such a device without an answer. The app does not have to wait for the answer of the node before it sends its four bytes.
 
-An app does not go on, whatever the receiver answers, when the certificate of the receiver is not one it is paired with. A receiver that says yes to everybody is of no use to an attacker that way.
+An app does not go on, whatever the node answers, when the certificate of the node is not one it is paired with. A node that says yes to everybody is of no use to an attacker that way.
 
 ## Pairing
 
-The receiver pairs only while its pairing window is open. Opening the window makes a code, and closing it throws the code away. The window closes when a device was paired, so a code pairs one device, and by itself after five minutes.
+The node pairs only while its pairing window is open. Opening the window makes a code, and closing it throws the code away. The window closes when a device was paired, so a code pairs one device, and by itself after five minutes.
 
-A code has 12 characters out of these 32: `23456789ABCDEFGHJKLMNPQRSTUVWXYZ`. They are the digits and the capital letters without `0`, `O`, `1` and `I`. The receiver takes them from the random numbers of the system. It shows the code in three groups of four with dashes between them. The app turns small letters into capital ones and drops dashes and spaces before it uses the code. It does not know which characters a code can have: it sends whatever twelve letters and digits were typed, and the receiver says whether they are the code.
+A code has 12 characters out of these 32: `23456789ABCDEFGHJKLMNPQRSTUVWXYZ`. They are the digits and the capital letters without `0`, `O`, `1` and `I`. The node takes them from the random numbers of the system. It shows the code in three groups of four with dashes between them. The app turns small letters into capital ones and drops dashes and spaces before it uses the code. It does not know which characters a code can have: it sends whatever twelve letters and digits were typed, and the node says whether they are the code.
 
 After `CFXP` the app sends:
 
 | Field | Type | Meaning |
 |---|---|---|
 | Length | `u8` | Length of the name in bytes |
-| Name | UTF-8 | What the device calls itself, its model and the kind of app, such as `Quest 3, Quest client` |
+| Name | UTF-8 | What the device calls itself, its model and the kind of app, such as `Quest 3, Remote Horizon OS` |
 | Proof | 32 bytes | The proof of the app, described below |
 
-The receiver answers with one byte and what belongs to it, and closes the connection:
+The node answers with one byte and what belongs to it, and closes the connection:
 
 | First byte | Name | Followed by | Meaning |
 |---|---|---|---|
-| `0` | Paired | `proof: 32 bytes`, `ends: u64` | The device is paired. The proof is that of the receiver, and `ends` is when the pairing ends, in seconds since the Unix epoch, little-endian |
+| `0` | Paired | `proof: 32 bytes`, `ends: u64` | The device is paired. The proof is that of the node, and `ends` is when the pairing ends, in seconds since the Unix epoch, little-endian |
 | `1` | Wrong code | `tries left: u8` | The proof was not made with the code of the window |
 | `2` | Not open | nothing | The pairing window is closed |
 | `3` | Stopped | nothing | The code had three wrong tries and pairs nothing any more |
@@ -102,18 +102,18 @@ Each side proves that it knows the code without sending it. A proof is an HMAC-S
 |---|---|
 | 21 | The text `Conflux pairing proof` |
 | 1 | `0` |
-| 3 or 8 | The role of the side that proves: `app` or `receiver` |
+| 3 or 8 | The role of the side that proves: `app`, or `receiver` for the node |
 | 1 | `0` |
 | 32 | The fingerprint of the app |
-| 32 | The fingerprint of the receiver |
+| 32 | The fingerprint of the node |
 
-The app sends its proof first. The receiver sends its own only after the proof of the app held, so that a device that does not know the code learns nothing to try codes against. Both sides compare a proof in a way that takes the same time whatever the proof is.
+The app sends its proof first. The node sends its own only after the proof of the app held, so that a device that does not know the code learns nothing to try codes against. Both sides compare a proof in a way that takes the same time whatever the proof is.
 
 The fingerprints are those of the certificates of this very connection. A device that puts itself between the two shows each side a certificate of its own, so a proof it receives from one side was made for other fingerprints than the other side expects, and passing it on pairs nothing. The two roles keep the proof of one side from being sent back as the proof of the other.
 
-For the code `ABCDEFGH2345`, an app fingerprint of the bytes 0 to 31 and a receiver fingerprint of the bytes 32 to 63, the proof of the app is `5539ca8396dc57a6fcf771778a35c81edac68ad6cb8bcb4800054ea667720732` and that of the receiver `a11d6788be278922c0d21a2fc04064151714bbcb77e0dc1a03391989064ccd5b`. The tests of both sides hold these numbers.
+For the code `ABCDEFGH2345`, an app fingerprint of the bytes 0 to 31 and a node fingerprint of the bytes 32 to 63, the proof of the app is `5539ca8396dc57a6fcf771778a35c81edac68ad6cb8bcb4800054ea667720732` and that of the node `a11d6788be278922c0d21a2fc04064151714bbcb77e0dc1a03391989064ccd5b`. The tests of both sides hold these numbers.
 
-## Rules for the receiver
+## Rules for the node
 
 - Let in only a device whose certificate is on the list of paired devices and whose week is not over. Tell every other device so in the opening line and take nothing from it but a try to pair.
 - Pair only while the pairing window is open, and make a new code with every opening. Close the window when a device was paired.
@@ -129,9 +129,9 @@ For the code `ABCDEFGH2345`, an app fingerprint of the bytes 0 to 31 and a recei
 ## Rules for the app
 
 - Keep its key in the key store of Android and never give it out.
-- Remember the fingerprint of every receiver it paired with, and when that pairing ends.
-- Send nothing but a try to pair to a receiver whose fingerprint it does not hold, and treat a receiver that shows another certificate than before as one it is not paired with. The fingerprint it held is replaced when the new pairing succeeds.
-- Check the proof of the receiver before it takes a pairing for made. When the receiver sends none or a wrong one, say that the receiver did not prove that it knows the code. With the code typed correctly that is the sign of a device in between.
+- Remember the fingerprint of every node it paired with, and when that pairing ends.
+- Send nothing but a try to pair to a node whose fingerprint it does not hold, and treat a node that shows another certificate than before as one it is not paired with. The fingerprint it held is replaced when the new pairing succeeds.
+- Check the proof of the node before it takes a pairing for made. When the node sends none or a wrong one, say that the node did not prove that it knows the code. With the code typed correctly that is the sign of a device in between.
 - Say when a pairing ends within a day.
 - Never write a code or a key to a log.
 
@@ -139,8 +139,8 @@ For the code `ABCDEFGH2345`, an app fingerprint of the bytes 0 to 31 and a recei
 
 - **Someone who listens** sees only TLS: no key that was pressed, no picture, no sound, no code and no proof.
 - **Someone who connects** without being paired gets the opening line and nothing more. Guessing the code by pairing takes one connection for each try, three tries stop a code, and there are about 10^18 codes.
-- **A device in between at the moment of pairing** gets one proof from the app and can try codes against it on its own computer, without the receiver noticing. One strong graphics card would need about two years for that, which is an estimate and not a measurement. A code is good for five minutes at most, so the device would need about two hundred thousand such cards. The protection here is the cost, and not an impossibility.
+- **A device in between at the moment of pairing** gets one proof from the app and can try codes against it on its own computer, without the node noticing. One strong graphics card would need about two years for that, which is an estimate and not a measurement. A code is good for five minutes at most, so the device would need about two hundred thousand such cards. The protection here is the cost, and not an impossibility.
 
 The code is not stretched, that is, not put through a slow function before the proof. A short code checked with a password-authenticated key exchange would close the last point altogether. Why it was not taken for now is in stage 9 of the roadmap.
 
-It does not hold against someone who already controls the PC, the phone or the headset. The receiver keeps its key in a file of the user, and whoever reads the files of that user has the PC anyway.
+It does not hold against someone who already controls the PC, the phone or the headset. The node keeps its key in a file of the user, and whoever reads the files of that user has the PC anyway.

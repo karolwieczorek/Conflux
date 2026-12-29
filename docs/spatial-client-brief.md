@@ -2,7 +2,7 @@
 
 This is the starting point for whoever builds the client for the headset. It sums up what exists, what the tests showed, why Spatial SDK was chosen and what is still unknown. It was written on 2026-11-22, when nothing of the client existed yet.
 
-Later the same day the first version of the client was written: [android/quest](../android/quest/README.md), v0.1.0. It was run on the headset three times on 2026-11-25, as v0.1.0, v0.1.1 and v0.1.2. What writing it and running it settled is marked below, [what the tests showed](#what-the-tests-of-the-client-showed) has the details, and [what is still open](#what-is-still-open-after-these-tests) lists what the next test should look at.
+Later the same day the first version of the client was written: [remote/horizon-os](../remote/horizon-os/README.md), v0.1.0. It was run on the headset three times on 2026-11-25, as v0.1.0, v0.1.1 and v0.1.2. What writing it and running it settled is marked below, [what the tests showed](#what-the-tests-of-the-client-showed) has the details, and [what is still open](#what-is-still-open-after-these-tests) lists what the next test should look at.
 
 Read [README.md](../README.md) and [ROADMAP.md](../ROADMAP.md) first. The client belongs to stages 6 to 8 of the roadmap.
 
@@ -16,8 +16,8 @@ The Windows side and the protocols exist and are not part of this task. The clie
 
 | Part | Where | State |
 |---|---|---|
-| Receiver for Windows, v0.1.1 | [receiver](../receiver/README.md), Rust with egui | Applies input, sends the image of one monitor per connection, answers the question for its version |
-| Android app, v0.1.7 | [android](../android/README.md), Kotlin, no UI framework | Input, image, several PCs, switching. Runs on a phone and, unchanged, on the Quest 3 as a flat panel |
+| Receiver for Windows, v0.1.1 | [receiver](../node/README.md), Rust with egui | Applies input, sends the image of one monitor per connection, answers the question for its version |
+| Android app, v0.1.7 | [android](../remote/android/README.md), Kotlin, no UI framework | Input, image, several PCs, switching. Runs on a phone and, unchanged, on the Quest 3 as a flat panel |
 | Input protocol, version 2 | [input-protocol.md](input-protocol.md) | Mouse and keyboard to the PC over TCP |
 | Image protocol, version 2 | [image-protocol.md](image-protocol.md) | H.264 of one monitor from the PC over TCP |
 | Info protocol, version 1 | [info-protocol.md](info-protocol.md) | The receiver's version, asked over a connection of its own |
@@ -107,7 +107,7 @@ Read from the libraries of version 0.15.0 themselves on 2026-11-22, and compiled
 
 ## Unknown, in the order to find out
 
-1. **Does a Spatial SDK project build next to this one.** Settled: yes, as a module of the same Gradle project, with Android Gradle Plugin 9.5.2, Gradle 9.6.0, `compileSdk` 37.2 and Kotlin built into the plugin. The samples use Android Gradle Plugin 8.11.1 and Kotlin 2.1.0, and the libraries built with them compile here without change. The Gradle plugin of the SDK, `com.meta.spatial.plugin`, does not work with Android Gradle Plugin 9.5.2: with it applied the build script no longer compiles. The client is built without it. The plugin holds the export of scenes from Meta Spatial Editor, custom shaders, code for custom components, hot reload and telemetry, and the client uses none of these, but every sample applies it. The first test showed that the app starts and runs without it. The details and the way out are in the [README of the client](../android/quest/README.md#building).
+1. **Does a Spatial SDK project build next to this one.** Settled: yes, as a module of the same Gradle project, with Android Gradle Plugin 9.5.2, Gradle 9.6.0, `compileSdk` 37.2 and Kotlin built into the plugin. The samples use Android Gradle Plugin 8.11.1 and Kotlin 2.1.0, and the libraries built with them compile here without change. The Gradle plugin of the SDK, `com.meta.spatial.plugin`, does not work with Android Gradle Plugin 9.5.2: with it applied the build script no longer compiles. The client is built without it. The plugin holds the export of scenes from Meta Spatial Editor, custom shaders, code for custom components, hot reload and telemetry, and the client uses none of these, but every sample applies it. The first test showed that the app starts and runs without it. The details and the way out are in the [README of the client](../remote/horizon-os/README.md#building).
 2. **Does the surface of a video panel take the output of `MediaCodec`.** Settled: yes. `VideoLink` works as it is, with the decoder `c2.qti.avc.decoder` at 1920×1080.
 3. **Does an immersive app get the mouse.** Settled: yes. The events of the mouse reach the window of the activity, and that window is granted pointer capture while it holds the focus. Relative movement, the buttons and the wheel reach the PC as from a flat panel.
 4. **Do keys arrive in an immersive app**, and does the Windows key behave as in a panel. Settled for the keys: they reach the window of the activity. The Windows key was not pressed in the tests.
@@ -176,7 +176,7 @@ Not said by the user: how far the sound lags behind the picture.
 
 ### Version 0.1.4
 
-Built on 2026-11-25 and not run yet, like v0.1.3 before it, which made and destroyed panels while the app ran and was replaced the same night. It adds the settings panel, described in the [README of the client](../android/quest/README.md#the-settings-panel), and changes how the monitors, the input and the sound are chosen: each joined PC has a switch for every one of its monitors, one for the mouse and the keyboard, and one for its sound. The main panel, the side panel and the active PC are gone. Every monitor that is on has a panel and an image connection of its own.
+Built on 2026-11-25 and not run yet, like v0.1.3 before it, which made and destroyed panels while the app ran and was replaced the same night. It adds the settings panel, described in the [README of the client](../remote/horizon-os/README.md#the-settings-panel), and changes how the monitors, the input and the sound are chosen: each joined PC has a switch for every one of its monitors, one for the mouse and the keyboard, and one for its sound. The main panel, the side panel and the active PC are gone. Every monitor that is on has a panel and an image connection of its own.
 
 What this version does that no test has shown yet:
 

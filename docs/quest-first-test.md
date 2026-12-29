@@ -11,8 +11,8 @@ Everything below is read from the logs the app sent to the receiver, except wher
 | Headset | Quest 3, Android 14, SDK 34 |
 | Mouse | UGREEN Mouse, connected to the headset |
 | Keyboard | Telink ENDORFY Thock V2 TKL 2.4Ghz, connected to the headset |
-| App | [Conflux Mouse Probe](../android/README.md) v0.1.5, installed from the APK file and shown as a panel |
-| Receiver | [Conflux Receiver](../receiver/README.md) v0.1.1 on Windows 11, with monitors of 1920×1080 and 1680×1050 |
+| App | [Conflux Mouse Probe](../remote/android/README.md) v0.1.5, installed from the APK file and shown as a panel |
+| Receiver | [Conflux Receiver](../node/README.md) v0.1.1 on Windows 11, with monitors of 1920×1080 and 1680×1050 |
 | Network | Headset and PC on the same local network |
 
 The headset was not connected to the PC by a cable, so there was no debugger and no system log.
