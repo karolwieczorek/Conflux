@@ -1,5 +1,11 @@
 # Conflux
 
+[![CI](https://github.com/karolwieczorek/Conflux/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/karolwieczorek/Conflux/actions/workflows/ci.yml?query=branch%3Amain)
+[![Node release](https://img.shields.io/github/v/release/karolwieczorek/Conflux?filter=node-v*&label=release)](https://github.com/karolwieczorek/Conflux/releases?q=node&expanded=true)
+[![Remote release](https://img.shields.io/github/v/release/karolwieczorek/Conflux?filter=remote-v*&label=release)](https://github.com/karolwieczorek/Conflux/releases?q=remote&expanded=true)
+![Platforms](https://img.shields.io/badge/platforms-Windows%20%7C%20Android%20%7C%20Horizon%20OS-lightgrey)
+[![License](https://img.shields.io/badge/license-PolyForm%20Strict%201.0.0-blue)](LICENSE.md)
+
 Conflux is a VR work environment that brings several computers together in one space. The name refers to several streams merging into one.
 
 Conflux has two parts. **Conflux Node** runs on every computer, today on Windows. **Conflux Remote** is the side you sit at: it shows the screens of the nodes and sends them your mouse and keyboard. There is a remote for Horizon OS, the system of the Quest 3, and one for Android phones. Remote Android is where input and image were first built and measured, and it is useful by itself as a remote for a PC.
