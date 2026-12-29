@@ -11,8 +11,8 @@ Everything below describes events **received by the app on the phone** and writt
 | Phone | Xiaomi 23049PCD8G (POCO F5), Android 15, SDK 35 |
 | Mouse | UGREEN Mouse, vendor and product ID `2b89:0043` |
 | Keyboard | Telink ENDORFY Thock V2 TKL 2.4Ghz, vendor and product ID `3738:00c1`, which also exposes a mouse interface |
-| App | [Conflux Mouse Probe](../android/README.md) 0.1 |
-| Receiver | [Conflux Receiver](../receiver/README.md) on Windows 11 |
+| App | [Conflux Mouse Probe](../remote/android/README.md) 0.1 |
+| Receiver | [Conflux Receiver](../node/README.md) on Windows 11 |
 | Network | Phone and PC on the same local network |
 
 The data is one app session of about 21 minutes: 5521 log lines numbered 1 to 5521 with no gaps and no duplicates. The raw log is not in the repository.

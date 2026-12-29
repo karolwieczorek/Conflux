@@ -1,12 +1,12 @@
 # Image protocol
 
-How the Windows receiver sends the image of one monitor to the Android app, which is stage 4 of [ROADMAP.md](../ROADMAP.md). The input going the other way is described in [input-protocol.md](input-protocol.md).
+How the Windows node sends the image of one monitor to a remote, which is stage 4 of [ROADMAP.md](../ROADMAP.md). The input going the other way is described in [input-protocol.md](input-protocol.md).
 
 ## Transport
 
 The image has its own TCP connection, opened by the phone to the same port as input and logs, 47800 by default. An image connection starts with the bytes `CFXV`.
 
-The connection exists only while the app shows the image. The receiver starts capturing and encoding when it is opened and stops when it ends, so using the app for input alone costs the PC nothing.
+The connection exists only while the app shows the image. The node starts capturing and encoding when it is opened and stops when it ends, so using the app for input alone costs the PC nothing.
 
 Since v0.2.0 the connection runs inside TLS and opens with the two lines of the [pairing protocol](pairing-protocol.md). `CFXV` and everything described here follow those lines.
 
@@ -17,27 +17,27 @@ After `CFXV` the phone sends the protocol version, currently `2`, and what it as
 | Field | Type | Meaning |
 |---|---|---|
 | Version | `u8` | `2` |
-| Monitor | `u8` | Index of the monitor in the list the receiver sends |
+| Monitor | `u8` | Index of the monitor in the list the node sends |
 | Frame rate | `u8` | Highest number of pictures per second, `0` for the default of 60 |
 | Bit rate | `u32` | Highest bit rate in kbit/s, `0` for the default of 12000 |
 
-Everything after that comes from the receiver. Each message is one type byte followed by its payload.
+Everything after that comes from the node. Each message is one type byte followed by its payload.
 
 | Type | Name | Payload | Meaning |
 |---|---|---|---|
 | `1` | Config | `codec: u8`, `length: u32`, data | The parameter sets of the stream. Sent before the first picture |
 | `2` | Picture | `flags: u8`, `timestamp: u32`, `length: u32`, data | One encoded picture. Bit 0 of the flags marks a keyframe. The timestamp is in milliseconds since the stream started |
-| `3` | Error | `length: u16`, text | Why the stream cannot start or stopped, in UTF-8. The receiver closes the connection after it |
+| `3` | Error | `length: u16`, text | Why the stream cannot start or stopped, in UTF-8. The node closes the connection after it |
 | `4` | Keep-alive | none | Sent when no picture was sent for half a second |
 | `5` | Monitors | `count: u8`, `shown: u8`, then per monitor `width: u16`, `height: u16`, `flags: u8` | The monitors of the PC and the index of the one being sent. Bit 0 of the flags marks the primary monitor. Sent first, before the config |
 
 The only codec so far is `1`, H.264. Parameter sets and pictures are Annex B byte streams, in which every NAL unit starts with `00 00 00 01`.
 
-To show another monitor the phone closes the connection and opens a new one with the other index. When the index asked for does not exist, for example because a monitor was unplugged, the receiver sends the first monitor and says so in `shown`.
+To show another monitor the phone closes the connection and opens a new one with the other index. When the index asked for does not exist, for example because a monitor was unplugged, the node sends the first monitor and says so in `shown`.
 
-A connection can carry more than one stream, one after the other. Each starts with a config and a keyframe, and its timestamps start at zero again. The receiver starts a new stream when the input of Windows goes to the secure desktop, where the UAC prompt and the password screen are, and when it comes back, because it captures the two in different ways. The monitor and the size of the picture stay the same.
+A connection can carry more than one stream, one after the other. Each starts with a config and a keyframe, and its timestamps start at zero again. The node starts a new stream when the input of Windows goes to the secure desktop, where the UAC prompt and the password screen are, and when it comes back, because it captures the two in different ways. The monitor and the size of the picture stay the same.
 
-## Rules for the receiver
+## Rules for the node
 
 - Send a picture only when the screen changes. A still screen produces keep-alives instead.
 - Send no B-frames, which would delay the picture.
@@ -54,7 +54,7 @@ A connection can carry more than one stream, one after the other. Each starts wi
 
 ## How the image is produced
 
-The receiver runs ffmpeg, which captures the monitor together with the mouse cursor, encodes it on the graphics card and writes the result to a pipe. The receiver turns that into the messages above. ffmpeg has to be installed on the PC and be in `PATH`.
+The node runs ffmpeg, which captures the monitor together with the mouse cursor, encodes it on the graphics card and writes the result to a pipe. The node turns that into the messages above. ffmpeg has to be installed on the PC and be in `PATH`.
 
 ffmpeg writes the stream as FLV, because FLV states the size of every picture. A raw H.264 stream shows where a picture ends only when the next one starts, which would cost a picture of delay, and on a still screen much more.
 
@@ -70,15 +70,15 @@ These choices were measured on a PC with a GeForce RTX 3090, capturing 1920×108
 
 A quality target also suits a still screen better. With a constant bit rate the first picture after a large change is coarse and later pictures sharpen it, but a still screen gets no later pictures.
 
-Other encoders than NVENC can be chosen when starting the receiver. They get the captured pictures copied to main memory, which was checked with the Media Foundation encoder.
+Other encoders than NVENC can be chosen when starting the node. They get the captured pictures copied to main memory, which was checked with the Media Foundation encoder.
 
 ## The secure desktop
 
-The UAC prompt and the password screen of a locked PC are on a desktop that only the system account reaches. Windows Graphics Capture does not work for that account, on any desktop: ffmpeg fails with the error for a service that does not exist. Desktop Duplication does. So while the input is on that desktop, the pictures come from a second ffmpeg with `ddagrab` and `dup_frames=0`, which a helper of the receiver starts there as the system account, with the same encoder and settings. The helper is described in the [README of the receiver](../receiver/README.md#the-uac-prompt-and-the-lock-screen).
+The UAC prompt and the password screen of a locked PC are on a desktop that only the system account reaches. Windows Graphics Capture does not work for that account, on any desktop: ffmpeg fails with the error for a service that does not exist. Desktop Duplication does. So while the input is on that desktop, the pictures come from a second ffmpeg with `ddagrab` and `dup_frames=0`, which a helper of the node starts there as the system account, with the same encoder and settings. The helper is described in the [README of the node](../node/README.md#the-uac-prompt-and-the-lock-screen).
 
-On a PC with a GeForce RTX 3090, measured in the log of the receiver and of a Quest 3 on 2026-12-06:
+On a PC with a GeForce RTX 3090, measured in the log of the node and of a Quest 3 on 2026-12-06:
 
-- The receiver changed the capture 0.02 to 0.2 seconds after the helper named the new desktop.
+- The node changed the capture 0.02 to 0.2 seconds after the helper named the new desktop.
 - The headset had its new decoder 0.5 to 0.8 seconds after the input went to the secure desktop, and 0.5 to 0.6 seconds after it came back.
 - No connection was closed around a change, on two monitors, in seven changes each way over two tests.
 
