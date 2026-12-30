@@ -7,12 +7,13 @@ A program is named after what it does, and then after the platform it runs on:
 | Name | What it does | Platform |
 |---|---|---|
 | **Conflux Node Windows** | Sends the screen and the sound of its computer and takes the input for it | Windows |
+| **Conflux Node Android** | Sends the screen of its phone and takes the input for it | Android phones |
 | **Conflux Remote Android** | Shows the screens of nodes and sends them input | Android phones |
 | **Conflux Remote Horizon OS** | The same | Horizon OS, on the Quest 3 |
 
 A program for a new platform gets the name of what it does and that of the platform, for example Conflux Node Ubuntu, and never a name of its own. On the device itself the platform is plain to see, so a window or an icon says only Conflux Node or Conflux Remote.
 
-Folders and files follow the same order: `remote/horizon-os`, or `conflux-node-windows-v0.2.3.exe` for a copy that is passed on.
+Folders and files follow the same order: `remote/horizon-os`, `node/android`, or `conflux-node-windows-v0.2.3.exe` for a copy that is passed on.
 
 ## Versions
 
@@ -46,7 +47,7 @@ The protocols keep version numbers of their own, which the two sides compare whe
 ## Where the version is kept
 
 - **The remotes:** `conflux.remote.version` in `remote/gradle.properties`. `conflux.remote.versionCode` next to it is a number Android needs to tell a newer build from an older one. It grows by one with every version and means nothing else.
-- **The nodes:** `version` in `node/Cargo.toml`.
+- **The nodes:** `version` in `node/Cargo.toml`, also for the node for Android, whose build reads it there. The number Android tells a newer build by is made from the version: 0.2.4 is 2004.
 
 ## Tags and releases
 
@@ -54,18 +55,19 @@ A version is released by pushing its tag. There is one tag for the nodes and one
 
 | Tag | Files of the release |
 |---|---|
-| `node-v0.2.3` | `conflux-node-windows-v0.2.3.exe` |
+| `node-v0.2.5` | `conflux-node-windows-v0.2.5.exe` and `conflux-node-android-v0.2.5.apk` |
 | `remote-v0.2.8` | `conflux-remote-android-v0.2.8.apk` and `conflux-remote-horizon-os-v0.2.8.apk` |
 
 GitHub then runs the tests, builds the files and publishes the release. Nobody is asked before it is public. The tag has to name the version the build file holds, or nothing is built. The workflows are `release-node.yml` and `release-remote.yml` in `.github/workflows`.
 
-Android takes an APK as an update only when it is signed with the same key as the installed app. The workflow takes that key from the secret `ANDROID_DEBUG_KEYSTORE` of the repository, which holds the file `debug.keystore` in Base64, and publishes nothing when an APK is signed with another one.
+Android takes an APK as an update only when it is signed with the same key as the installed app. Both workflows take that key from the secret `ANDROID_DEBUG_KEYSTORE` of the repository, which holds the file `debug.keystore` in Base64, and publishes nothing when an APK is signed with another one.
 
 ## Where the version is shown
 
 - **Remote Android** shows its version in the status of the controls and at the end of the connections panel, and sends it in the `SESSION` line of its logs.
 - **Remote Horizon OS** shows its version at the top of its control panel and sends it in the `SESSION` line of its logs, which also carries `client=quest`.
-- **The node** shows its version in the title of its window and writes it as the first line of every log file.
+- **The node for Windows** shows its version in the title of its window and writes it as the first line of every log file.
+- **The node for Android** shows its version at the top of its screen and writes it in the `SESSION` line of its log.
 - **A remote shows the version of every node it is connected to**, next to the PC. It asks the node for it, as described in [info-protocol.md](info-protocol.md), and says so when the node's `X.Y` differs from its own.
 
 ## Versions before this scheme

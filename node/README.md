@@ -1,6 +1,6 @@
 # Conflux Node
 
-The part of Conflux that runs on every PC, for Windows. It accepts mouse and keyboard input from a [remote](../remote/README.md) and applies it to this PC, and it sends the image of a monitor to it. These are stages 2 to 4 of [ROADMAP.md](../ROADMAP.md). It also accepts the logs of the remotes, shows them in its window and writes every line to a file.
+The part of Conflux that runs on every PC, for Windows. The node for Android phones has a README of its own, in [android](android/README.md). It accepts mouse and keyboard input from a [remote](../remote/README.md) and applies it to this PC, and it sends the image of a monitor to it. These are stages 2 to 4 of [ROADMAP.md](../ROADMAP.md). It also accepts the logs of the remotes, shows them in its window and writes every line to a file.
 
 ## Running
 

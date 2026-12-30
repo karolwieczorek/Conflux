@@ -4,7 +4,7 @@ How a connection between an app and a node is protected, and how a device is pai
 
 Every connection of the other protocols runs inside what is described here: [input](input-protocol.md), [image](image-protocol.md), [sound](audio-protocol.md), [info](info-protocol.md) and the logs.
 
-No cryptography was written for this. TLS is that of rustls in the node and that of Android in the apps. The hash, the HMAC and the random numbers come from the same libraries. What is our own is what the proof of pairing is computed over, and it is written down below so that it can be checked.
+No cryptography was written for this. TLS is that of rustls in the node for Windows and that of Android in the apps and in the node for Android. The hash, the HMAC and the random numbers come from the same libraries. What is our own is what the proof of pairing is computed over, and it is written down below so that it can be checked.
 
 ## Transport
 
@@ -18,7 +18,7 @@ Neither side checks a chain of certificates, since there is none. What TLS does 
 
 Every connection does a whole handshake. The node hands out nothing to resume a session with, so both certificates are shown every time.
 
-The node prefers the key exchange X25519 with ML-KEM-768, which also holds against a quantum computer, and falls back to X25519 and the usual curves. Which one a connection got is in its opening line.
+The node for Windows prefers the key exchange X25519 with ML-KEM-768, which also holds against a quantum computer, and falls back to X25519 and the usual curves. Which one a connection got is in its opening line. In the node for Android the system chooses, and does not say what.
 
 ## The opening lines
 
@@ -143,4 +143,4 @@ For the code `ABCDEFGH2345`, an app fingerprint of the bytes 0 to 31 and a node 
 
 The code is not stretched, that is, not put through a slow function before the proof. A short code checked with a password-authenticated key exchange would close the last point altogether. Why it was not taken for now is in stage 9 of the roadmap.
 
-It does not hold against someone who already controls the PC, the phone or the headset. The node keeps its key in a file of the user, and whoever reads the files of that user has the PC anyway.
+It does not hold against someone who already controls the PC, the phone or the headset. The node for Windows keeps its key in a file of the user, and whoever reads the files of that user has the PC anyway. The node for Android keeps it in the key store of Android, as the apps do.
