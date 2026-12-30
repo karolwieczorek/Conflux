@@ -89,6 +89,7 @@ Measured on 2026-12-30 with node v0.2.4 on a Xiaomi 23049PCD8G with Android 15, 
 - Up to 54 pictures per second and 8.2 Mbit/s while the screen moved, and 0.1 Mbit/s and less while it was nearly still.
 - The encoder handed a picture on 14 to 27 ms after the screen had drawn it, in the median of each step, and 119 ms after at most.
 - Neither the node nor the decoder of the headset dropped a picture.
+- When the phone was turned, later that day with v0.2.5, the first picture of the new stream left the encoder 0.3 to 0.4 seconds after the turn, and 0.8 seconds after the first of eight.
 
 ## The secure desktop
 
