@@ -1,6 +1,6 @@
 # Audio protocol
 
-How the Windows node sends the sound of the PC to a remote. The image going the same way is described in [image-protocol.md](image-protocol.md), and the input going the other way in [input-protocol.md](input-protocol.md).
+How the node for Windows sends the sound of the PC to a remote. The node for Android sends none yet. The image going the same way is described in [image-protocol.md](image-protocol.md), and the input going the other way in [input-protocol.md](input-protocol.md).
 
 The protocol came with node v0.1.2 and Remote Horizon OS v0.1.2, and was first heard in the headset on 2026-11-25.
 

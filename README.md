@@ -8,7 +8,7 @@
 
 Conflux is a VR work environment that brings several computers together in one space. The name refers to several streams merging into one.
 
-Conflux has two parts. **Conflux Node** runs on every computer, today on Windows. **Conflux Remote** is the side you sit at: it shows the screens of the nodes and sends them your mouse and keyboard. There is a remote for Horizon OS, the system of the Quest 3, and one for Android phones. Remote Android is where input and image were first built and measured, and it is useful by itself as a remote for a PC.
+Conflux has two parts. **Conflux Node** runs on every computer, today on Windows, and on an Android phone that is to be operated like one. **Conflux Remote** is the side you sit at: it shows the screens of the nodes and sends them your mouse and keyboard. There is a remote for Horizon OS, the system of the Quest 3, and one for Android phones. Remote Android is where input and image were first built and measured, and it is useful by itself as a remote for a PC.
 
 ## Target work environment
 
@@ -39,7 +39,7 @@ ALVR was considered as the base of Remote Horizon OS. ALVR is made for VR: it st
 
 ## Status and next steps
 
-The node for Windows is in the [node](node/README.md) folder and the remotes are in the [remote](remote/README.md) folder.
+The node for Windows is in the [node](node/README.md) folder, the one for Android in [node/android](node/android/README.md), and the remotes are in the [remote](remote/README.md) folder.
 
 - Mouse and keyboard input from the phone controls the PC, including system shortcuts. The format is described in [docs/input-protocol.md](docs/input-protocol.md), and the results of the first experiment are in [docs/stage-1-results.md](docs/stage-1-results.md).
 - Remote Android shows the image of one monitor of the PC, chosen in the app. The format and the measurements behind it are in [docs/image-protocol.md](docs/image-protocol.md).
@@ -48,12 +48,13 @@ The node for Windows is in the [node](node/README.md) folder and the remotes are
 - The node sends the sound of the PC, in the format of [docs/audio-protocol.md](docs/audio-protocol.md), and Remote Horizon OS plays it.
 - A node lets in only paired devices, over TLS 1.3. This is described in [docs/pairing-protocol.md](docs/pairing-protocol.md).
 - The UAC prompt and the lock screen of Windows show in the image and are answered from the headset, through a helper of the node.
+- An Android phone can be a node as well. Its screen stands in the headset next to the monitors of the PCs and takes the same mouse and keyboard. It was tried with one phone so far.
 
 The order of work and the completion criteria for each stage are described in [ROADMAP.md](ROADMAP.md).
 
 ## Security
 
-A node lets in only the devices that were paired with it, and everything between a device and a node travels inside TLS 1.3. A device is paired by a code that the node shows in its window, and stays paired for a week. How this works, and what it holds against and what not, is in [docs/pairing-protocol.md](docs/pairing-protocol.md).
+A node lets in only the devices that were paired with it, and everything between a device and a node travels inside TLS 1.3. A device is paired by a code that the node shows on its screen, and stays paired for a week. How this works, and what it holds against and what not, is in [docs/pairing-protocol.md](docs/pairing-protocol.md).
 
 The port of a node still does not belong on the internet. Reach a PC outside the local network through a private network such as Tailscale.
 
@@ -62,8 +63,9 @@ The port of a node still does not belong on the internet. Reach a PC outside the
 - **The Windows key and system shortcuts.** Android and the headset keep the Windows key, Alt+Tab and the like for themselves. They reach the PC only while the accessibility service **Conflux key capture** is turned on in the settings of the phone or of the headset. Such a service is handed every key before the system sees it. How to turn it on is in the README of [Remote Android](remote/android/README.md#system-shortcuts) and of [Remote Horizon OS](remote/horizon-os/README.md#the-windows-key).
 - **Task Manager and other programs that run as administrator.** Windows lets input reach them only from a node that was itself started as administrator. Every paired device then controls those windows too. More is in the README of the [node](node/README.md#mouse-and-keyboard-input).
 - **The UAC prompt and the lock screen.** Windows shows them where only the system account reaches. A node started as administrator shows them and takes input for them once its helper is installed, which runs as the system account. Every paired device can then answer a UAC prompt, and so has the rights of an administrator on that PC. More is in the README of the [node](node/README.md#the-uac-prompt-and-the-lock-screen).
+- **Operating an Android phone.** Android lets an app tap and type for the user only through an accessibility service, which is turned on by hand in the settings. With **Conflux input** on, every paired device can operate the whole phone while its node runs. More is in the README of the [node for Android](node/android/README.md#mouse-and-keyboard).
 
-Conflux works without these three. Each makes it more complete, and each is for the user to decide.
+Conflux works without these four. Each makes it more complete, and each is for the user to decide.
 
 ## License
 

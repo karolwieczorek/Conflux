@@ -1,6 +1,6 @@
 # Image protocol
 
-How the Windows node sends the image of one monitor to a remote, which is stage 4 of [ROADMAP.md](../ROADMAP.md). The input going the other way is described in [input-protocol.md](input-protocol.md).
+How a node sends the image of one monitor to a remote, which is stage 4 of [ROADMAP.md](../ROADMAP.md) for Windows and stage 10 for Android. The input going the other way is described in [input-protocol.md](input-protocol.md).
 
 ## Transport
 
@@ -29,13 +29,13 @@ Everything after that comes from the node. Each message is one type byte followe
 | `2` | Picture | `flags: u8`, `timestamp: u32`, `length: u32`, data | One encoded picture. Bit 0 of the flags marks a keyframe. The timestamp is in milliseconds since the stream started |
 | `3` | Error | `length: u16`, text | Why the stream cannot start or stopped, in UTF-8. The node closes the connection after it |
 | `4` | Keep-alive | none | Sent when no picture was sent for half a second |
-| `5` | Monitors | `count: u8`, `shown: u8`, then per monitor `width: u16`, `height: u16`, `flags: u8` | The monitors of the PC and the index of the one being sent. Bit 0 of the flags marks the primary monitor. Sent first, before the config |
+| `5` | Monitors | `count: u8`, `shown: u8`, then per monitor `width: u16`, `height: u16`, `flags: u8` | The monitors of the PC and the index of the one being sent. Bit 0 of the flags marks the primary monitor. Sent first, before the config, and again before a later config when a size in it changed |
 
 The only codec so far is `1`, H.264. Parameter sets and pictures are Annex B byte streams, in which every NAL unit starts with `00 00 00 01`.
 
 To show another monitor the phone closes the connection and opens a new one with the other index. When the index asked for does not exist, for example because a monitor was unplugged, the node sends the first monitor and says so in `shown`.
 
-A connection can carry more than one stream, one after the other. Each starts with a config and a keyframe, and its timestamps start at zero again. The node starts a new stream when the input of Windows goes to the secure desktop, where the UAC prompt and the password screen are, and when it comes back, because it captures the two in different ways. The monitor and the size of the picture stay the same.
+A connection can carry more than one stream, one after the other. Each starts with a config and a keyframe, and its timestamps start at zero again. The node starts a new stream when the input of Windows goes to the secure desktop, where the UAC prompt and the password screen are, and when it comes back, because it captures the two in different ways. The monitor and the size of the picture stay the same then. The node for Android starts a new stream when the phone is turned, and the picture then has another size, which the remote learns from the stream itself.
 
 ## Rules for the node
 
@@ -71,6 +71,25 @@ These choices were measured on a PC with a GeForce RTX 3090, capturing 1920×108
 A quality target also suits a still screen better. With a constant bit rate the first picture after a large change is coarse and later pictures sharpen it, but a still screen gets no later pictures.
 
 Other encoders than NVENC can be chosen when starting the node. They get the captured pictures copied to main memory, which was checked with the Media Foundation encoder.
+
+## The image on Android
+
+The node for Android captures the screen with MediaProjection, after the user allowed it on the phone, and encodes it with the H.264 encoder of the phone. A phone has one screen, so its list of monitors has one entry, whichever monitor a remote asks for.
+
+- **One approval, one virtual display.** Android gives one virtual display for each approval. The node keeps it until the session ends and gives it a surface only while a remote watches, so that connections come and go without another approval. Nothing is captured and encoded in between.
+- **One encoder for all remotes.** When a second remote starts to watch, every remote gets a new stream. The stream has the highest frame rate and the highest bit rate that any of them asked for.
+- **A screen at rest** is encoded up to about ten times more within a second and then no longer. The repeats sharpen the last picture, and they bring it also when the limit of the frame rate had left it out.
+- **The phone stays awake** while a remote watches, with its screen dim, because on newer versions of Android the capture ends when it locks. On the phone of the tests below it did not: with the screen turned off and on again the image came back on the same approval.
+- **An error message** says that the capture was not allowed, that it ended, or that the screen is off. The remote asks again after a second and gets the image as soon as there is one.
+- **Apps that forbid screenshots**, such as those of banks, are black in the image.
+
+Measured on 2026-12-30 with node v0.2.4 on a Xiaomi 23049PCD8G with Android 15, shown at 1080×2400 by a Quest 3 over Wi-Fi, over the first three and a half minutes and in steps of five seconds:
+
+- The first picture left the encoder, `c2.qti.avc.encoder`, 0.2 seconds after it was started.
+- Up to 54 pictures per second and 8.2 Mbit/s while the screen moved, and 0.1 Mbit/s and less while it was nearly still.
+- The encoder handed a picture on 14 to 27 ms after the screen had drawn it, in the median of each step, and 119 ms after at most.
+- Neither the node nor the decoder of the headset dropped a picture.
+- When the phone was turned, later that day with v0.2.5, the first picture of the new stream left the encoder 0.3 to 0.4 seconds after the turn, and 0.8 seconds after the first of eight.
 
 ## The secure desktop
 

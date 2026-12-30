@@ -25,7 +25,7 @@ receiver=0.1.2 input=2 image=2 audio=1
 | `receiver` | The version of the node, without the `v`. The key is the [former name](versioning.md#former-names) of the node |
 | `input` | The version of the input protocol it speaks |
 | `image` | The version of the image protocol it speaks |
-| `audio` | The version of the [audio protocol](audio-protocol.md) it speaks. A node from before v0.1.2 does not name it, and sends no sound |
+| `audio` | The version of the [audio protocol](audio-protocol.md) it speaks. A node from before v0.1.2 does not name it, and sends no sound. Nor does the node for Android |
 
 ## Rules for the node
 

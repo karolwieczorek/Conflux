@@ -373,7 +373,7 @@ object SecureLink {
     }
 
     /** The `key=value` pairs of a line. */
-    internal fun fields(line: String): Map<String, String> {
+    fun fields(line: String): Map<String, String> {
         val fields = HashMap<String, String>()
         for (pair in line.trim().split(' ')) {
             val equals = pair.indexOf('=')
@@ -419,15 +419,19 @@ object SecureLink {
     }
 }
 
-/** Hands TLS the one key of this device, whatever kind of key the node asks for. */
+/**
+ * Hands TLS the one key of this device, whatever kind of key the other side
+ * asks for. A remote shows it as a client, and the node for Android as a server.
+ */
 class SingleKeyManager(private val key: PrivateKey, private val chain: Array<X509Certificate>) : X509ExtendedKeyManager() {
     override fun chooseClientAlias(keyType: Array<String>?, issuers: Array<Principal>?, socket: Socket?) = ALIAS
     override fun chooseEngineClientAlias(keyType: Array<String>?, issuers: Array<Principal>?, engine: SSLEngine?) = ALIAS
     override fun getClientAliases(keyType: String?, issuers: Array<Principal>?) = arrayOf(ALIAS)
     override fun getCertificateChain(alias: String?) = chain
     override fun getPrivateKey(alias: String?) = key
-    override fun getServerAliases(keyType: String?, issuers: Array<Principal>?): Array<String>? = null
-    override fun chooseServerAlias(keyType: String?, issuers: Array<Principal>?, socket: Socket?): String? = null
+    override fun getServerAliases(keyType: String?, issuers: Array<Principal>?) = arrayOf(ALIAS)
+    override fun chooseServerAlias(keyType: String?, issuers: Array<Principal>?, socket: Socket?) = ALIAS
+    override fun chooseEngineServerAlias(keyType: String?, issuers: Array<Principal>?, engine: SSLEngine?) = ALIAS
 
     private companion object {
         const val ALIAS = "conflux-device"

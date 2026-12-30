@@ -53,7 +53,9 @@ jobs:
           java-version: "25"
 
       - name: Run tests and build both apps
-        run: sh ./gradlew testDebugUnitTest assembleDebug --console=plain
+        run: >-
+          sh ./gradlew :shared:testDebugUnitTest :android:testDebugUnitTest :horizon-os:testDebugUnitTest
+          :android:assembleDebug :horizon-os:assembleDebug --console=plain
 
       - name: Check the signatures and name the files
         env:

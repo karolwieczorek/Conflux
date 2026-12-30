@@ -2,7 +2,7 @@
 
 The goal of the project is described in [README.md](README.md).
 
-The work reaches the headset by way of an Android phone. Stages 1 to 4 build input and image between a phone and one PC, where each step is quick to try. Stage 5 adds more PCs and switching between them, still on the phone. Stage 6 brings all of that to the Quest 3, and stages 7 and 8 turn it into the work environment. Stage 9 protects the connections and stands apart from that order.
+The work reaches the headset by way of an Android phone. Stages 1 to 4 build input and image between a phone and one PC, where each step is quick to try. Stage 5 adds more PCs and switching between them, still on the phone. Stage 6 brings all of that to the Quest 3, and stages 7 and 8 turn it into the work environment. Stage 9 protects the connections and stands apart from that order. So does stage 10, which makes an Android phone one more node.
 
 In stage 1 the PC only receives logs. Controlling the Windows desktop starts in stage 2.
 
@@ -320,6 +320,37 @@ A short code of six to eight digits was the other way, and it needs a password-a
 
 This stage does not protect against someone who already controls the PC, the phone or the headset, and it does not cover the UAC prompt, which stays with stage 2.
 
+## 10. An Android phone as a node
+
+**Goal:** show the screen of an Android phone in the headset as one more screen, and operate it from there.
+
+The node for Android is an app on the phone, in [node/android](node/android). It speaks the protocols of the node for Windows, so a remote joins and pairs it like a PC.
+
+- [x] Pair a remote with the phone, with the code the phone shows.
+- [x] Show the screen of the phone in the headset, held upright.
+- [x] Give it its new shape when the phone is turned.
+- [x] Keep one approval of the screen capture while remotes open and close the image.
+- [x] Capture and encode nothing while no remote shows the image.
+- [x] Limit the height of an upright screen in the headset, so that a phone does not stand taller than the monitors next to it.
+- [x] Move a pointer on the phone, tap, drag and scroll with the mouse.
+- [x] Type into the fields of the phone, Polish characters included.
+- [ ] Release what is held when a connection ends or falls silent.
+- [x] Measure the bit rate of the image and the delay of the encoder.
+- [ ] Measure the delay up to the headset, and what the node costs the battery of the phone.
+- [ ] Check the pointer on a phone that lies on its side.
+- [ ] Build the app in the checks of every push, and publish it with the other nodes.
+
+**Done when:** a phone that was paired once and whose screen capture was approved is seen and operated from the headset without touching it.
+
+The first ticked items were confirmed on 2026-12-30 with node v0.2.4 on a Xiaomi 23049PCD8G with Android 15 and Remote Horizon OS v0.2.9 on a Quest 3. The phone was paired with one code, and its screen of 1080×2400 stood in the headset as a panel of 0.405×0.9 m next to two monitors of a PC, which kept their size. The numbers are in [docs/image-protocol.md](docs/image-protocol.md#the-image-on-android). In a second test the same day, with v0.2.5, the screen of the phone was turned off and on while the headset showed it. The image ended and came back by itself after seven seconds, on the same approval, and nothing was captured in between. The same had happened with v0.2.4, where the capture also stopped when the headset left the phone. The mouse and the keyboard of the headset operated the phone in that test, with a round trip of 9.7 ms in the median, and the user confirmed that tapping, dragging, scrolling and typing did what they should. Later the same evening the phone was turned eight times. Each time its panel in the headset changed between 0.405×0.9 m and 1.6×0.72 m, and the connection stayed open.
+
+Settled on 2026-12-30:
+
+- The input goes through an accessibility service. It has no hover and no right click, few keyboard shortcuts work, and the user turns the service on by hand. That is good enough for the first version.
+- Someone approves the screen capture on the phone for each session, and it ends when the phone locks. A phone is not as remote as a PC.
+- The sound of the phone comes later.
+- Input at the level of adb, as scrcpy sends it, would lift most of those limits. It is an optional extra and not part of this stage.
+
 ## Open decisions
 
 - The capture method, encoder, codec and transport of the image. Stage 4 decides.
@@ -330,4 +361,4 @@ This stage does not protect against someone who already controls the PC, the pho
 
 We make each decision in the stage that provides the data needed to assess it. Settled so far: Kotlin for the remotes, Rust with egui for the Windows side, and TCP for input, whose round trip measured 4 to 7 ms while the mouse was moving. For the headset: a remote of our own, built with Meta Spatial SDK, with no part of ALVR, input from a mouse and a keyboard connected to the headset, and screens that keep their places when the input moves to another PC.
 
-Stages 2 to 4 work and each has a few open items, listed above. Stage 5, several PCs on Android, is under way: two PCs are connected at once and switched by touch, and the rest of its list is open. Stages 6 to 8 run in Remote Horizon OS: the monitors of several PCs stand in space as panels, the sound of one PC plays, and a mouse and a keyboard connected to the headset operate the PC that has the input. Open there are releasing input and recovering a connection, turning and resizing a screen by hand, and measurements with several PCs. Stage 9, protected connections, works on the phone and on the Quest 3 and is closed for now, with a few items open.
+Stages 2 to 4 work and each has a few open items, listed above. Stage 5, several PCs on Android, is under way: two PCs are connected at once and switched by touch, and the rest of its list is open. Stages 6 to 8 run in Remote Horizon OS: the monitors of several PCs stand in space as panels, the sound of one PC plays, and a mouse and a keyboard connected to the headset operate the PC that has the input. Open there are releasing input and recovering a connection, turning and resizing a screen by hand, and measurements with several PCs. Stage 9, protected connections, works on the phone and on the Quest 3 and is closed for now, with a few items open. Stage 10, an Android phone as a node, works with one phone: it is seen and operated from the headset, and a few items are open.

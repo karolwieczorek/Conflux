@@ -74,7 +74,7 @@ object RemoteSettings {
 
     // --- Layout ------------------------------------------------------------
 
-    /** Width of a monitor panel in metres. Its height follows the picture. */
+    /** Width of a monitor panel in metres. [PanelSize] makes the size of a panel from it and the picture. */
     var panelWidthM by FloatSetting("panel_width_m", 1.6f, WIDTH_MIN_M, WIDTH_MAX_M)
 
     /** How far from the user the starting layout puts the monitor panels. */

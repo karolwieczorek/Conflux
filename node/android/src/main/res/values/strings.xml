@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Conflux Node</string>
+    <string name="input_service_label">Conflux input</string>
+    <string name="input_service_summary">Lets paired devices operate this phone</string>
+    <string name="input_service_description">While the node runs, a device that is paired with it can operate this phone with its mouse and keyboard: move a pointer, tap, drag, scroll and type. The service does not read the screen and does not record what is typed.</string>
+</resources>

@@ -41,6 +41,27 @@ jobs:
       - name: Run tests
         run: cargo test --release --locked
 
+  # Built in the Gradle project of the remotes, whose shared module it uses.
+  node-android:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: remote
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "25"
+          cache: gradle
+
+      - name: Run tests and build the app
+        run: sh ./gradlew :node-android:testDebugUnitTest :node-android:assembleDebug --console=plain
+
   # Both remotes and the module they share are one Gradle project.
   remotes:
     runs-on: ubuntu-24.04
@@ -60,7 +81,9 @@ jobs:
           cache: gradle
 
       - name: Run tests and build both apps
-        run: sh ./gradlew testDebugUnitTest assembleDebug --console=plain
+        run: >-
+          sh ./gradlew :shared:testDebugUnitTest :android:testDebugUnitTest :horizon-os:testDebugUnitTest
+          :android:assembleDebug :horizon-os:assembleDebug --console=plain
 
   # Lints the workflows, including the shell in run: steps (with shellcheck).
   # The release workflows run only on a tag, so this is their only check before.

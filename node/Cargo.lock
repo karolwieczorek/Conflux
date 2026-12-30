@@ -340,7 +340,7 @@ dependencies = [
 
 [[package]]
 name = "conflux-node"
-version = "0.2.3"
+version = "0.2.5"
 dependencies = [
  "aws-lc-rs",
  "chrono",
