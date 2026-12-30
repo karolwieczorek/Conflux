@@ -48,10 +48,72 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
+  # Built in the Gradle project of the remotes, whose shared module it uses.
+  android:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+        working-directory: remote
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Android takes an APK as an update only when the same key signed it.
+      # Gradle signs with the key it finds at this path, and makes a new one
+      # when there is none.
+      - name: Put the signing key in place
+        env:
+          KEYSTORE: ${{ secrets.ANDROID_DEBUG_KEYSTORE }}
+        run: |
+          if [ -z "$KEYSTORE" ]; then
+            echo "::error::The secret ANDROID_DEBUG_KEYSTORE is not set"
+            exit 1
+          fi
+          mkdir -p ~/.android
+          printf '%s' "$KEYSTORE" | base64 --decode > ~/.android/debug.keystore
+
+      # No cache here: a release is built from scratch.
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "25"
+
+      - name: Run tests and build the app
+        run: sh ./gradlew :node-android:testDebugUnitTest :node-android:assembleDebug --console=plain
+
+      - name: Check the version and the signature, and name the file
+        env:
+          # The SHA-256 of the certificate that every APK so far is signed with.
+          # It is no secret: it is in each of them.
+          CERTIFICATE: 1efbd7462fb20f1d827e0f9e1373c01bfb71a480df1a25853ad70216b84e3a54
+        run: |
+          tools=$(printf '%s\n' "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -n 1)
+          apk=../node/android/build/outputs/apk/debug/node-android-debug.apk
+          # The APK itself is asked, because its build reads node/Cargo.toml in its own way.
+          if ! "${tools}aapt2" dump badging "$apk" | grep "versionName='${GITHUB_REF_NAME#node-v}'"; then
+            echo "::error::The tag is $GITHUB_REF_NAME, but the APK has another version"
+            exit 1
+          fi
+          if ! "${tools}apksigner" verify --print-certs "$apk" | grep "SHA-256 digest: $CERTIFICATE"; then
+            echo "::error::$apk is not signed with the key of the installed apps"
+            exit 1
+          fi
+          cp "$apk" "../conflux-node-android-${GITHUB_REF_NAME#node-}.apk"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: android
+          path: conflux-node-android-*.apk
+          if-no-files-found: error
+          retention-days: 1
+
   # Apart from the build, so that no code of a dependency runs with the right to
   # write to the repository.
   publish:
-    needs: windows
+    needs: [windows, android]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
