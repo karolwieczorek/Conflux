@@ -329,8 +329,8 @@ The node for Android is an app on the phone, in [node/android](node/android). It
 - [x] Pair a remote with the phone, with the code the phone shows.
 - [x] Show the screen of the phone in the headset, held upright.
 - [ ] Give it its new shape when the phone is turned.
-- [ ] Keep one approval of the screen capture while remotes open and close the image.
-- [ ] Capture and encode nothing while no remote shows the image.
+- [x] Keep one approval of the screen capture while remotes open and close the image.
+- [x] Capture and encode nothing while no remote shows the image.
 - [x] Limit the height of an upright screen in the headset, so that a phone does not stand taller than the monitors next to it.
 - [ ] Move a pointer on the phone, tap, drag and scroll with the mouse.
 - [ ] Type into the fields of the phone, Polish characters included.
@@ -340,7 +340,7 @@ The node for Android is an app on the phone, in [node/android](node/android). It
 
 **Done when:** a phone that was paired once and whose screen capture was approved is seen and operated from the headset without touching it.
 
-The three ticked items were confirmed on 2026-12-30 with node v0.2.4 on a Xiaomi 23049PCD8G with Android 15 and Remote Horizon OS v0.2.9 on a Quest 3. The phone was paired with one code, and its screen of 1080×2400 stood in the headset as a panel of 0.405×0.9 m next to two monitors of a PC, which kept their size. The numbers are in [docs/image-protocol.md](docs/image-protocol.md#the-image-on-android). The phone was not turned or locked in that test, and its image was not switched off and on.
+The first ticked items were confirmed on 2026-12-30 with node v0.2.4 on a Xiaomi 23049PCD8G with Android 15 and Remote Horizon OS v0.2.9 on a Quest 3. The phone was paired with one code, and its screen of 1080×2400 stood in the headset as a panel of 0.405×0.9 m next to two monitors of a PC, which kept their size. The numbers are in [docs/image-protocol.md](docs/image-protocol.md#the-image-on-android). In a second test the same day, with v0.2.5, the screen of the phone was turned off and on while the headset showed it. The image ended and came back by itself after seven seconds, on the same approval, and nothing was captured in between. The same had happened with v0.2.4, where the capture also stopped when the headset left the phone. The mouse and the keyboard of the headset reached the phone in that test, with a round trip of 9.7 ms in the median. The phone was not turned in either.
 
 Settled on 2026-12-30:
 

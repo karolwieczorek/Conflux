@@ -79,7 +79,7 @@ The node for Android captures the screen with MediaProjection, after the user al
 - **One approval, one virtual display.** Android gives one virtual display for each approval. The node keeps it until the session ends and gives it a surface only while a remote watches, so that connections come and go without another approval. Nothing is captured and encoded in between.
 - **One encoder for all remotes.** When a second remote starts to watch, every remote gets a new stream. The stream has the highest frame rate and the highest bit rate that any of them asked for.
 - **A screen at rest** is encoded up to about ten times more within a second and then no longer. The repeats sharpen the last picture, and they bring it also when the limit of the frame rate had left it out.
-- **The phone stays awake** while a remote watches, with its screen dim, because the capture ends when it locks.
+- **The phone stays awake** while a remote watches, with its screen dim, because on newer versions of Android the capture ends when it locks. On the phone of the tests below it did not: with the screen turned off and on again the image came back on the same approval.
 - **An error message** says that the capture was not allowed, that it ended, or that the screen is off. The remote asks again after a second and gets the image as soon as there is one.
 - **Apps that forbid screenshots**, such as those of banks, are black in the image.
 
