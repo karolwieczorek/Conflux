@@ -83,7 +83,12 @@ The node for Android captures the screen with MediaProjection, after the user al
 - **An error message** says that the capture was not allowed, that it ended, or that the screen is off. The remote asks again after a second and gets the image as soon as there is one.
 - **Apps that forbid screenshots**, such as those of banks, are black in the image.
 
-None of this was measured yet.
+Measured on 2026-12-30 with node v0.2.4 on a Xiaomi 23049PCD8G with Android 15, shown at 1080×2400 by a Quest 3 over Wi-Fi, over the first three and a half minutes and in steps of five seconds:
+
+- The first picture left the encoder, `c2.qti.avc.encoder`, 0.2 seconds after it was started.
+- Up to 54 pictures per second and 8.2 Mbit/s while the screen moved, and 0.1 Mbit/s and less while it was nearly still.
+- The encoder handed a picture on 14 to 27 ms after the screen had drawn it, in the median of each step, and 119 ms after at most.
+- Neither the node nor the decoder of the headset dropped a picture.
 
 ## The secure desktop
 
