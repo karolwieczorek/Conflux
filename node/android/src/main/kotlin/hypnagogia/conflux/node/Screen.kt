@@ -2,14 +2,17 @@ package hypnagogia.conflux.node
 
 import android.content.Context
 import android.content.Intent
+import android.graphics.PixelFormat
 import android.graphics.Point
 import android.hardware.display.DisplayManager
 import android.hardware.display.VirtualDisplay
+import android.media.ImageReader
 import android.media.projection.MediaProjection
 import android.media.projection.MediaProjectionManager
 import android.os.Handler
 import android.os.HandlerThread
 import android.os.PowerManager
+import android.os.SystemClock
 import android.view.Display
 import android.view.Surface
 
@@ -51,6 +54,7 @@ class Screen(private val context: Context) : ImageFeed.Source {
     // Only for the thread of the capture.
     private var session: Session? = null
     private var virtual: VirtualDisplay? = null
+    private var probe: ImageReader? = null
     private var encoder: ScreenEncoder? = null
     private var screenSize = Point()
 
@@ -104,7 +108,7 @@ class Screen(private val context: Context) : ImageFeed.Source {
                 val size = sizeOfScreen()
                 virtual = made.createVirtualDisplay(
                     "Conflux Node", size.x, size.y, density(),
-                    DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR, null, null, handler,
+                    DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR, startProbe(size), null, handler,
                 ) ?: throw IllegalStateException("Android gave no virtual display")
                 approved = true
                 error = null
@@ -139,11 +143,44 @@ class Screen(private val context: Context) : ImageFeed.Source {
         onApproval?.invoke()
     }
 
+    /**
+     * A surface for the first moments of a session. A display that is made
+     * without one may count as switched off, and whether it wakes up with the
+     * first encoder is up to the version of Android. It also puts into the log
+     * whether the capture gives pictures at all, apart from the encoder.
+     */
+    private fun startProbe(size: Point): Surface {
+        val started = SystemClock.elapsedRealtime()
+        var seen = false
+        val reader = ImageReader.newInstance(size.x, size.y, PixelFormat.RGBA_8888, 2)
+        reader.setOnImageAvailableListener({
+            it.acquireLatestImage()?.close()
+            if (!seen) NodeLog.log("SCREEN", "the capture works, first picture after_ms=${SystemClock.elapsedRealtime() - started}")
+            seen = true
+        }, handler)
+        probe = reader
+        handler.postDelayed(endProbe, PROBE_MS)
+        return reader.surface
+    }
+
+    private val endProbe = Runnable {
+        if (encoder == null) virtual?.surface = null
+        closeProbe()
+    }
+
+    /** Only when the display draws into something else, or into nothing. */
+    private fun closeProbe() {
+        handler.removeCallbacks(endProbe)
+        probe?.close()
+        probe = null
+    }
+
     private fun endSession() {
         approved = false
         stopEncoding()
         virtual?.release()
         virtual = null
+        closeProbe()
         val old = session ?: return
         session = null
         old.projection.unregisterCallback(old)
@@ -192,6 +229,7 @@ class Screen(private val context: Context) : ImageFeed.Source {
         // The old encoder goes when the display no longer draws into it.
         encoder?.release()
         encoder = next
+        closeProbe()
         screenSize = size
         streaming = "${next.size.width}x${next.size.height}"
         awake.acquire()
@@ -295,6 +333,7 @@ class Screen(private val context: Context) : ImageFeed.Source {
     private companion object {
         const val REPORT_MS = 5_000L
         const val SILENCE_MS = 3_000L
+        const val PROBE_MS = 2_000L
 
         const val NOT_APPROVED = "The screen capture is not approved: open Conflux Node on the phone and allow it"
         const val ENDED = "The screen capture has ended, as it does when the phone locks: open Conflux Node on the phone and allow it again"
