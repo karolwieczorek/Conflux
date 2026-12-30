@@ -1,6 +1,6 @@
 # Input protocol
 
-How a remote sends mouse and keyboard input to the Windows node, which is stages 2 and 3 of [ROADMAP.md](../ROADMAP.md). The choices follow from the [stage 1 results](stage-1-results.md).
+How a remote sends mouse and keyboard input to a node, which is stages 2 and 3 of [ROADMAP.md](../ROADMAP.md) for Windows and stage 10 for Android. The choices follow from the [stage 1 results](stage-1-results.md).
 
 ## Transport
 
@@ -52,3 +52,21 @@ The only message from the node is the reply to a ping: the same three bytes, sen
 - Ignore keys that have no Windows scan code.
 - Do not show or store which keys were pressed, so that typed text is not recorded.
 - Apply movement as relative mouse movement, so Windows treats it like a mouse connected to the PC, including its pointer speed and acceleration settings.
+
+## The input on Android
+
+Android lets an app act on other apps only through an accessibility service, which the user turns on by hand. The node for Android has one, **Conflux input**. While it is off the node keeps the connection and answers the pings, and does nothing with the rest. A phone knows fingers and text fields, so the messages mean something else there:
+
+| Message | On the phone |
+|---|---|
+| Move | Moves an arrow that the node draws, one pixel for each unit |
+| Left button | A finger that comes down and goes up with the button, so a click taps, a held button presses long, and movement in between drags |
+| Right button, back button | The Back of Android |
+| Scroll | A finger that pushes the content under the arrow, 64 dp for each step of the wheel |
+| Key | Types into the text field that has the cursor, from Android 13 on |
+
+- **Keys become characters in the node**, because Android has no keyboard layout for an app that types. The layout is the US one with the Polish letters on the right Alt key, as in Polish (Programmers).
+- **Keys that type nothing** reach the text field with Shift and Ctrl, so selecting, copying and pasting are up to the field. Enter does what the field asks for, such as starting a search.
+- **Without a text field** the arrows and Enter move and choose what is selected, Escape is Back, the Windows key is Home, and Alt+Tab shows the recent apps.
+- **There is no** hover, no right click and no other shortcut of the system.
+- **A touch of the user** on the phone ends the one of the remote, and so does Android when it wants to. The next press works again.

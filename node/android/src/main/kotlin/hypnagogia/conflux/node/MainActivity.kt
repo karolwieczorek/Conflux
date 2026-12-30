@@ -13,6 +13,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.provider.Settings
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
@@ -38,6 +39,8 @@ class MainActivity : Activity() {
     private lateinit var startButton: Button
     private lateinit var captureView: TextView
     private lateinit var captureButton: Button
+    private lateinit var inputView: TextView
+    private lateinit var inputButtons: View
     private lateinit var pairButton: Button
     private lateinit var codeBox: View
     private lateinit var codeView: TextView
@@ -186,6 +189,16 @@ class MainActivity : Activity() {
             screen.streaming != null -> "Watched by ${screen.feed.watching}: ${screen.streaming}"
             else -> "Allowed. Nobody is watching, so nothing is captured."
         })
+        val inputOn = InputService.active != null
+        inputButtons.visibility = if (inputOn) View.GONE else View.VISIBLE
+        inputView.show(
+            if (inputOn) {
+                "On. Paired devices can operate this phone while the node runs."
+            } else {
+                "Off. Turn on Conflux input in the accessibility settings. If Android does not let you, " +
+                    "open the app info, allow restricted settings in its menu, and try again."
+            },
+        )
         if (gate == null) return
         renderPairing(gate.trust)
         renderDevices(gate)
@@ -249,6 +262,13 @@ class MainActivity : Activity() {
         startButton = button("") { toggleNode() }
         captureView = text("")
         captureButton = button("Allow the screen capture") { askForCapture() }
+        inputView = text("")
+        inputButtons = column(
+            button("Accessibility settings") { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) },
+            button("App info") {
+                startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null)))
+            },
+        )
         pairButton = button("") { openPairing() }
         codeView = TextView(this).apply {
             typeface = Typeface.MONOSPACE
@@ -266,6 +286,9 @@ class MainActivity : Activity() {
             heading("Screen"),
             captureView,
             captureButton,
+            heading("Mouse and keyboard"),
+            inputView,
+            inputButtons,
             heading("Pairing"),
             pairButton,
             codeBox,

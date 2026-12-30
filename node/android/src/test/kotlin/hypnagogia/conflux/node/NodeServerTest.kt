@@ -2,6 +2,7 @@ package hypnagogia.conflux.node
 
 import hypnagogia.conflux.shared.Identity
 import hypnagogia.conflux.shared.InputProtocol
+import hypnagogia.conflux.shared.InputQueue
 import hypnagogia.conflux.shared.NodeInfo
 import hypnagogia.conflux.shared.NotPairedException
 import hypnagogia.conflux.shared.PairedNodes
@@ -54,6 +55,16 @@ private class TestIdentity(name: String) : Identity {
     }
 }
 
+/** Notes what the input does, in place of the accessibility service. */
+private class FakePhone : InputTarget {
+    val seen = java.util.concurrent.CopyOnWriteArrayList<String>()
+    override fun move(dx: Int, dy: Int) { seen += "move $dx $dy" }
+    override fun button(button: Int, pressed: Boolean) { seen += "button $button $pressed" }
+    override fun scroll(vertical: Int, horizontal: Int) { seen += "scroll $vertical $horizontal" }
+    override fun key(code: Int, pressed: Boolean) { seen += "key $code $pressed" }
+    override fun rest() { seen += "rest" }
+}
+
 private class MemoryNodes : PairedNodes {
     val ends = ConcurrentHashMap<String, Long>()
     override fun endOf(fingerprint: String): Long? = ends[fingerprint]
@@ -77,6 +88,8 @@ class NodeServerTest {
     private val nodes = MemoryNodes()
     private val source = FakeSource()
     private val feed = ImageFeed(source)
+    private val phone = FakePhone()
+    @Volatile private var target: InputTarget? = phone
     private lateinit var log: File
     private lateinit var trust: Trust
     private lateinit var gate: Gate
@@ -104,7 +117,7 @@ class NodeServerTest {
         gate = Gate(trust, clock)
         server = NodeServer(
             identity, gate, "0.2.4", "input=2 image=2",
-            mapOf(InputChannel.MAGIC to InputChannel::serve, ImageProtocol.MAGIC to ImageChannel(feed)::serve),
+            mapOf(InputChannel.MAGIC to InputChannel { target }::serve, ImageProtocol.MAGIC to ImageChannel(feed)::serve),
         )
         server.start(0)
         endpoint = RemoteLog.Endpoint("127.0.0.1", server.port)
@@ -248,15 +261,56 @@ class NodeServerTest {
         val input = open()
         val out = input.getOutputStream()
         out.write(InputProtocol.handshake())
-        // A movement, a button, the wheel, a key and "release all", then a ping.
-        out.write(byteArrayOf(1, 1, 0, 2, 0, 2, 1, 1, 3, 120, 0, 0, 0, 6, 30, 0, 1, 4, 5, 0x34, 0x12))
-        val reply = ByteArray(3)
-        assertEquals(3, input.getInputStream().readNBytes(reply, 0, 3))
-        assertArrayEquals(byteArrayOf(5, 0x34, 0x12), reply)
+        // With the input turned off on the phone the connection works all the same.
+        target = null
+        out.write(byteArrayOf(1, 1, 0, 2, 0, 2, 1, 1, 2, 1, 0, 5, 0x34, 0x12))
+        assertArrayEquals(byteArrayOf(5, 0x34, 0x12), input.getInputStream().readNBytes(3))
+        assertTrue(phone.seen.isEmpty())
         assertTrue("the silent connection is still open", ends(input, 4_000))
         // What was pressed is nobody's business: the log says only that the
         // connection came and went.
         waitFor("the end in the log") { log.readLines().count { "\tINPUT\t" in it } == 2 }
+    }
+
+    @Test
+    fun handsTheInputToThePhoneAndReleasesWhatWasHeld() {
+        pair()
+        val input = open()
+        val queue = InputQueue()
+        queue.move(-3, 700)
+        queue.button(1, true)
+        queue.scroll(120, -240)
+        queue.key(300, true)
+        queue.key(300, true)
+        input.getOutputStream().write(InputProtocol.handshake() + queue.drain())
+        // A press of a button that is down, and releases of what is not, change nothing.
+        input.getOutputStream().write(byteArrayOf(2, 1, 1, 2, 2, 0, 6, 9, 0, 0))
+        val pressed = listOf("move -3 700", "button 1 true", "scroll 120 -240", "key 300 true", "key 300 true")
+        waitFor("the input") { phone.seen.toList() == pressed }
+
+        input.getOutputStream().write(byteArrayOf(4))
+        val released = pressed + listOf("button 1 false", "key 300 false", "rest")
+        waitFor("the release") { phone.seen.toList() == released }
+
+        // The remote goes away with a button down.
+        input.getOutputStream().write(byteArrayOf(2, 1, 1))
+        waitFor("the button") { phone.seen.last() == "button 1 true" }
+        input.close()
+        waitFor("the release at the end") { phone.seen.takeLast(2) == listOf("button 1 false", "rest") }
+        waitFor("the end in the log") { "released 1 buttons and keys" in log.readText() }
+        // Two lines, that it came and that it went, and none about a key.
+        assertEquals(2, log.readLines().count { "\tINPUT\t" in it })
+    }
+
+    @Test
+    fun releasesWhatARemoteHoldsWhenItFallsSilent() {
+        pair()
+        val input = open()
+        input.getOutputStream().write(InputProtocol.handshake() + byteArrayOf(2, 1, 1))
+        waitFor("the button") { phone.seen.toList() == listOf("button 1 true") }
+        Thread.sleep(1_500)
+        assertEquals(1, phone.seen.size)
+        waitFor("the release") { phone.seen.toList() == listOf("button 1 true", "button 1 false", "rest") }
     }
 
     private fun watch(fps: Int = 0): DataInputStream {

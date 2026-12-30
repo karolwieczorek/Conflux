@@ -72,7 +72,7 @@ object Node {
             version,
             protocols = "input=${InputChannel.VERSION} image=${ImageProtocol.VERSION}",
             channels = mapOf(
-                InputChannel.MAGIC to InputChannel::serve,
+                InputChannel.MAGIC to InputChannel { InputService.active }::serve,
                 ImageProtocol.MAGIC to ImageChannel(screen.feed)::serve,
             ),
             prepare = ::prepare,
