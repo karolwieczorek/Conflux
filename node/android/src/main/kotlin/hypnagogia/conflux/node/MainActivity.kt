@@ -163,10 +163,10 @@ class MainActivity : Activity() {
 
     private fun render() {
         val gate = Node.gate
-        startButton.text = if (Node.running) "Stop the node" else "Start the node"
+        startButton.show(if (Node.running) "Stop the node" else "Start the node")
         startButton.isEnabled = gate != null
         pairButton.isEnabled = gate != null
-        stateView.text = buildString {
+        stateView.show(buildString {
             append("Conflux Node v${Node.version}\n")
             Node.error?.let { append(it).append('\n') }
             if (Node.running) {
@@ -176,39 +176,44 @@ class MainActivity : Activity() {
             } else {
                 append("Off. Nothing can connect to this phone.")
             }
-        }
+        })
         val screen = Node.screen
         captureButton.visibility = if (Node.running && !screen.approved) View.VISIBLE else View.GONE
-        captureView.text = when {
+        captureView.show(when {
             !Node.running -> "Shown to nobody while the node is off."
             !screen.approved -> screen.error
                 ?: "Not allowed, so remotes get no image. Android asks once for each session, which ends when the phone locks."
             screen.streaming != null -> "Watched by ${screen.feed.watching}: ${screen.streaming}"
             else -> "Allowed. Nobody is watching, so nothing is captured."
-        }
+        })
         if (gate == null) return
         renderPairing(gate.trust)
         renderDevices(gate)
 
         val now = SystemClock.elapsedRealtime()
-        refusedView.text = gate.refusals.reversed().joinToString("\n") {
+        refusedView.show(gate.refusals.reversed().joinToString("\n") {
             "${it.from}: ${it.reason}, ${it.count} times, last ${SecureLink.span((now - it.lastMs) / 1_000)} ago"
-        }.ifEmpty { "none" }
+        }.ifEmpty { "none" })
+    }
+
+    /** Sets a text only when it changed. Each time costs a new picture for every remote that watches. */
+    private fun TextView.show(text: String) {
+        if (this.text.toString() != text) this.text = text
     }
 
     private fun renderPairing(trust: Trust) {
         val window = trust.window()
         codeBox.visibility = if (window == null) View.GONE else View.VISIBLE
-        pairButton.text = if (window == null) "Pair a device" else "Make a new code"
+        pairButton.show(if (window == null) "Pair a device" else "Make a new code")
         if (window == null) return
-        codeView.text = if (window.stopped) "no code" else window.code
+        codeView.show(if (window.stopped) "no code" else window.code)
         val seconds = window.timeLeftMs / 1_000
-        codeStateView.text = when {
+        codeStateView.show(when {
             window.stopped -> "Three wrong tries, the last from ${window.lastWrongFrom}. Make a new code."
             !Node.running -> "Start the node, or the device cannot reach it."
             else -> "Type this code on the device. It works for ${seconds / 60}:${"%02d".format(seconds % 60)}" +
                 (window.lastWrongFrom?.let { ". Wrong try from $it" } ?: "")
-        }
+        })
     }
 
     private fun renderDevices(gate: Gate) {
