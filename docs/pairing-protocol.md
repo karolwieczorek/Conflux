@@ -52,7 +52,7 @@ receiver=0.2.0 paired=0 reason=unknown pairing=closed
 | `receiver` | The version of the node, without the `v`. The key is the [former name](versioning.md#former-names) of the node |
 | `paired` | `1` when the device may go on, `0` when it may not |
 | `ends` | When the pairing ends, in seconds since the Unix epoch |
-| `kx` | The key exchange of this connection |
+| `kx` | The key exchange of this connection. The node for Android leaves it out, because Android does not say |
 | `reason` | `unknown` for a device the node does not know, `ended` for one whose week is over |
 | `pairing` | `open` while the pairing window of the node is open, `closed` otherwise |
 
