@@ -118,6 +118,10 @@ class ImmersiveActivity : AppSystemActivity(), SettingsHost {
         /** Height of the picture divided by its width. */
         var aspect = 9f / 16f
 
+        /** The size its panel is to have. The panel and its frame both follow it. */
+        val size: PanelSize
+            get() = PanelSize.of(RemoteSettings.panelWidthM, aspect)
+
         var picturesBefore = 0L
         var picturesPerSecond = 0f
         var fallbackLogged = false
@@ -319,10 +323,10 @@ class ImmersiveActivity : AppSystemActivity(), SettingsHost {
             handler.post { guarded("${slot.name} surface") { onMonitorSurface(slot, entity, surface, thread) } }
         },
         settingsCreator = {
-            val width = RemoteSettings.panelWidthM
-            step("${slot.name}: settings asked size_m=${width}x${width * slot.aspect}")
+            val (width, height) = slot.size
+            step("${slot.name}: settings asked size_m=${width}x$height")
             MediaPanelSettings(
-                shape = QuadShapeOptions(width = width, height = width * slot.aspect),
+                shape = QuadShapeOptions(width = width, height = height),
                 // The reference says a surface panel ignores this. It is set
                 // to the size of a monitor in case it does not.
                 display = PixelDisplayOptions(width = 1920, height = 1080),
@@ -578,8 +582,7 @@ class ImmersiveActivity : AppSystemActivity(), SettingsHost {
 
     /** Puts the bars around the panel of [slot], when its size or the width of the bars changed. */
     private fun layOutFrames(slot: MonitorSlot) {
-        val width = RemoteSettings.panelWidthM
-        val height = width * slot.aspect
+        val (width, height) = slot.size
         val bar = RemoteSettings.frameMm / 1000f
         val laidOut = "${width}x$height bar=$bar"
         if (laidOut == slot.frameLaidOut) return
@@ -625,7 +628,7 @@ class ImmersiveActivity : AppSystemActivity(), SettingsHost {
             val dx = top.x - middle.x
             val dy = top.y - middle.y
             val dz = top.z - middle.z
-            val expected = RemoteSettings.panelWidthM * slot.aspect / 2 + RemoteSettings.frameMm / 2000f
+            val expected = slot.size.height / 2 + RemoteSettings.frameMm / 2000f
             step(
                 String.format(
                     Locale.ROOT,
@@ -761,9 +764,9 @@ class ImmersiveActivity : AppSystemActivity(), SettingsHost {
      */
     private fun shapePanel(slot: MonitorSlot, reason: String) {
         val entity = slot.entity ?: return
-        val width = RemoteSettings.panelWidthM
+        val (width, height) = slot.size
         // For a panel the SDK makes again, which does read it.
-        entity.setComponent(PanelDimensions(Vector2(width, width * slot.aspect)))
+        entity.setComponent(PanelDimensions(Vector2(width, height)))
         val pending = systemManager.findSystem<SceneObjectSystem>().getSceneObject(entity)
         if (pending == null) {
             step("${slot.name}: no object of the scene to reshape reason=\"$reason\"")
@@ -782,8 +785,7 @@ class ImmersiveActivity : AppSystemActivity(), SettingsHost {
             step("${slot.name}: not reshaped, its object is a ${made.javaClass.simpleName} reason=\"$reason\"")
             return
         }
-        val width = RemoteSettings.panelWidthM
-        val height = width * slot.aspect
+        val (width, height) = slot.size
         val shape = panel.panelShapeConfig
         if (shape == null) {
             step("${slot.name}: not reshaped, the panel has no shape yet reason=\"$reason\"")
