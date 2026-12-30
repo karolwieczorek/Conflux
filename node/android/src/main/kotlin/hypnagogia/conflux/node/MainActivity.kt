@@ -5,6 +5,9 @@ import android.app.Activity
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Typeface
+import android.media.projection.MediaProjectionConfig
+import android.media.projection.MediaProjectionManager
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -28,11 +31,13 @@ import java.util.Locale
 import kotlin.concurrent.thread
 import kotlin.math.roundToInt
 
-/** The one screen of the node: turn it on, pair a device, see who is connected, save the log. */
+/** The one screen of the app: turn the node on, allow the capture, pair a device, save the log. */
 class MainActivity : Activity() {
 
     private lateinit var stateView: TextView
     private lateinit var startButton: Button
+    private lateinit var captureView: TextView
+    private lateinit var captureButton: Button
     private lateinit var pairButton: Button
     private lateinit var codeBox: View
     private lateinit var codeView: TextView
@@ -68,7 +73,18 @@ class MainActivity : Activity() {
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
-        if (resultCode == RESULT_OK && requestCode == REQUEST_SAVE_LOG) data?.data?.let(::saveLogTo)
+        if (requestCode == REQUEST_CAPTURE) NodeLog.log("SCREEN", "asked for the capture, answer=$resultCode")
+        if (resultCode != RESULT_OK || data == null) return
+        when (requestCode) {
+            REQUEST_CAPTURE -> NodeService.capture(this, resultCode, data)
+            REQUEST_SAVE_LOG -> data.data?.let(::saveLogTo)
+        }
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<String>, results: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, results)
+        // Without the permission the node works as well, only its notification does not show.
+        if (requestCode == REQUEST_NOTIFICATIONS) startNode()
     }
 
     // --- What the buttons do -----------------------------------------------
@@ -76,15 +92,29 @@ class MainActivity : Activity() {
     private fun toggleNode() {
         if (Node.running) {
             NodeService.stop(this)
+        } else if (Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), REQUEST_NOTIFICATIONS)
         } else {
-            // Without it the node works as well, only its notification does not show.
-            if (Build.VERSION.SDK_INT >= 33 &&
-                checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-            ) {
-                requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), REQUEST_NOTIFICATIONS)
-            }
-            NodeService.start(this)
+            startNode()
         }
+    }
+
+    private fun startNode() {
+        NodeService.start(this)
+        askForCapture()
+    }
+
+    private fun askForCapture() {
+        val manager = getSystemService(MediaProjectionManager::class.java)
+        val question = if (Build.VERSION.SDK_INT >= 34) {
+            // Only the whole screen will do, so a single app is not offered.
+            manager.createScreenCaptureIntent(MediaProjectionConfig.createConfigForDefaultDisplay())
+        } else {
+            manager.createScreenCaptureIntent()
+        }
+        startActivityForResult(question, REQUEST_CAPTURE)
     }
 
     private fun openPairing() {
@@ -116,7 +146,7 @@ class MainActivity : Activity() {
         )
     }
 
-    private fun saveLogTo(target: android.net.Uri) {
+    private fun saveLogTo(target: Uri) {
         NodeLog.log("NODE", "log saved")
         thread(name = "save-log") {
             val result = try {
@@ -146,6 +176,15 @@ class MainActivity : Activity() {
             } else {
                 append("Off. Nothing can connect to this phone.")
             }
+        }
+        val screen = Node.screen
+        captureButton.visibility = if (Node.running && !screen.approved) View.VISIBLE else View.GONE
+        captureView.text = when {
+            !Node.running -> "Shown to nobody while the node is off."
+            !screen.approved -> screen.error
+                ?: "Not allowed, so remotes get no image. Android asks once for each session, which ends when the phone locks."
+            screen.streaming != null -> "Watched by ${screen.feed.watching}: ${screen.streaming}"
+            else -> "Allowed. Nobody is watching, so nothing is captured."
         }
         if (gate == null) return
         renderPairing(gate.trust)
@@ -203,6 +242,8 @@ class MainActivity : Activity() {
     private fun buildUi(): View {
         stateView = text("")
         startButton = button("") { toggleNode() }
+        captureView = text("")
+        captureButton = button("Allow the screen capture") { askForCapture() }
         pairButton = button("") { openPairing() }
         codeView = TextView(this).apply {
             typeface = Typeface.MONOSPACE
@@ -217,6 +258,9 @@ class MainActivity : Activity() {
         val content = column(
             stateView,
             startButton,
+            heading("Screen"),
+            captureView,
+            captureButton,
             heading("Pairing"),
             pairButton,
             codeBox,
@@ -266,5 +310,6 @@ class MainActivity : Activity() {
         const val REFRESH_MS = 500L
         const val REQUEST_SAVE_LOG = 1
         const val REQUEST_NOTIFICATIONS = 2
+        const val REQUEST_CAPTURE = 3
     }
 }

@@ -9,6 +9,8 @@ import hypnagogia.conflux.shared.Pairing
 import hypnagogia.conflux.shared.RemoteLog
 import hypnagogia.conflux.shared.SecureLink
 import hypnagogia.conflux.shared.SingleKeyManager
+import hypnagogia.conflux.shared.VideoProtocol
+import java.io.DataInputStream
 import java.io.File
 import java.io.IOException
 import java.net.Socket
@@ -73,6 +75,8 @@ class NodeServerTest {
     private val deviceHex = Pairing.hex(Pairing.fingerprint(device.certificate))
     private val identity = TestIdentity("test-node")
     private val nodes = MemoryNodes()
+    private val source = FakeSource()
+    private val feed = ImageFeed(source)
     private lateinit var log: File
     private lateinit var trust: Trust
     private lateinit var gate: Gate
@@ -99,7 +103,8 @@ class NodeServerTest {
         trust = Trust(fingerprint, devices, clock)
         gate = Gate(trust, clock)
         server = NodeServer(
-            identity, gate, "0.2.4", "input=2", mapOf(InputChannel.MAGIC to InputChannel::serve),
+            identity, gate, "0.2.4", "input=2 image=2",
+            mapOf(InputChannel.MAGIC to InputChannel::serve, ImageProtocol.MAGIC to ImageChannel(feed)::serve),
         )
         server.start(0)
         endpoint = RemoteLog.Endpoint("127.0.0.1", server.port)
@@ -180,6 +185,7 @@ class NodeServerTest {
         val info = NodeInfo.ask(endpoint)!!
         assertEquals("0.2.4", info.version)
         assertEquals(2, info.inputProtocol)
+        assertEquals(2, info.imageProtocol)
         assertNull(info.audioProtocol)
 
         val written = log.readText()
@@ -251,6 +257,72 @@ class NodeServerTest {
         // What was pressed is nobody's business: the log says only that the
         // connection came and went.
         waitFor("the end in the log") { log.readLines().count { "\tINPUT\t" in it } == 2 }
+    }
+
+    private fun watch(fps: Int = 0): DataInputStream {
+        val image = open()
+        image.getOutputStream().write(VideoProtocol.request(monitor = 0, fps = fps, bitrateKbps = 0))
+        return DataInputStream(image.getInputStream())
+    }
+
+    /** Reads up to the next message that is no keep-alive, and returns its type. */
+    private fun nextType(image: DataInputStream): Int {
+        while (true) {
+            val type = image.readUnsignedByte()
+            if (type != VideoProtocol.KEEP_ALIVE) return type
+        }
+    }
+
+    private fun begins(image: DataInputStream, width: Int, height: Int) {
+        assertEquals(VideoProtocol.MONITORS, nextType(image))
+        assertArrayEquals(ImageProtocol.monitors(width, height).drop(1).toByteArray(), image.readNBytes(7))
+        assertEquals(VideoProtocol.CONFIG, nextType(image))
+        assertArrayEquals(byteArrayOf(1, 2, 0, 0, 0, 0x67, 0x68), image.readNBytes(7))
+    }
+
+    @Test
+    fun sendsTheImageAndANewStreamWhenThePhoneIsTurned() {
+        pair()
+        val image = watch(fps = 30)
+        waitFor("the encoder") { source.asked.toList() == listOf("encode 30 12000") }
+        // The remote gives up after three silent seconds, so something comes before the first picture.
+        assertEquals(VideoProtocol.KEEP_ALIVE, image.readUnsignedByte())
+
+        feed.begin(1080, 2400, byteArrayOf(0x67, 0x68))
+        feed.picture(picture(true, 7, 8, 9))
+        begins(image, 1080, 2400)
+        assertEquals(VideoProtocol.FRAME, nextType(image))
+        assertArrayEquals(byteArrayOf(1, 4, 3, 2, 1, 3, 0, 0, 0, 7, 8, 9), image.readNBytes(12))
+
+        feed.begin(2400, 1080, byteArrayOf(0x67, 0x68))
+        begins(image, 2400, 1080)
+
+        image.close()
+        waitFor("the rest") { source.asked.last() == "rest" }
+        assertEquals(0, feed.watching)
+    }
+
+    @Test
+    fun tellsTheRemoteWhyThereIsNoImage() {
+        pair()
+        source.refusal = "not approved"
+        repeat(3) {
+            val image = watch()
+            assertEquals(VideoProtocol.ERROR, nextType(image))
+            assertArrayEquals(ImageProtocol.error("not approved").drop(1).toByteArray(), image.readAllBytes())
+        }
+        waitFor("the refusal in the log") { "not approved" in log.readText() }
+        assertEquals(1, log.readLines().count { "not approved" in it })
+
+        // The capture ends while a remote watches.
+        source.refusal = null
+        val image = watch()
+        waitFor("the encoder") { source.asked.isNotEmpty() }
+        feed.begin(1080, 2400, byteArrayOf(0x67, 0x68))
+        begins(image, 1080, 2400)
+        feed.end("the phone was locked")
+        assertEquals(VideoProtocol.ERROR, nextType(image))
+        assertArrayEquals(ImageProtocol.error("the phone was locked").drop(1).toByteArray(), image.readAllBytes())
     }
 
     /** What a program does that does not care for the "no" of the node. */

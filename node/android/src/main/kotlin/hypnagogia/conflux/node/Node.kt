@@ -15,7 +15,7 @@ import java.net.Inet4Address
 import java.net.NetworkInterface
 import java.net.Socket
 
-/** The one node of this app: its key, who is paired with it, and its server while it runs. */
+/** The one node of this app: its key, who is paired with it, its screen, and its server while it runs. */
 object Node {
     const val PORT = RemoteLog.DEFAULT_PORT
 
@@ -27,6 +27,9 @@ object Node {
     var gate: Gate? = null
         private set
     private var identity: Identity? = null
+
+    lateinit var screen: Screen
+        private set
 
     @Volatile
     private var server: NodeServer? = null
@@ -41,6 +44,7 @@ object Node {
     /** Called once, when the app starts. */
     fun init(context: Context, version: String) {
         this.version = version
+        screen = Screen(context)
         try {
             val key = KeystoreIdentity()
             val trust = Trust(
@@ -66,8 +70,11 @@ object Node {
             identity,
             gate,
             version,
-            protocols = "input=${InputChannel.VERSION}",
-            channels = mapOf(InputChannel.MAGIC to InputChannel::serve),
+            protocols = "input=${InputChannel.VERSION} image=${ImageProtocol.VERSION}",
+            channels = mapOf(
+                InputChannel.MAGIC to InputChannel::serve,
+                ImageProtocol.MAGIC to ImageChannel(screen.feed)::serve,
+            ),
             prepare = ::prepare,
         )
         try {
@@ -87,6 +94,7 @@ object Node {
         val running = server ?: return
         server = null
         running.stop()
+        screen.close()
         NodeLog.log("NODE", "stopped")
     }
 

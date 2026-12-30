@@ -21,7 +21,9 @@ android {
         applicationId = "hypnagogia.conflux.node"
         // TLS 1.3, which every connection uses, exists since API 29.
         minSdk = 29
-        targetSdk = 37
+        // From 37 on, Android 17 lets an app take connections from the local
+        // network only after it asked the user for ACCESS_LOCAL_NETWORK.
+        targetSdk = 36
         versionName = nodeVersion
         // Android tells a newer build by this number. It is made from the
         // version, so that there is no second number to keep: 0.2.4 is 2004.

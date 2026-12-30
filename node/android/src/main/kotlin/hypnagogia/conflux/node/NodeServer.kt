@@ -181,10 +181,7 @@ class NodeServer(
             val connection = Connection(socket, peer, link)
             val channel = channels[kind]
             when {
-                channel != null -> {
-                    plain.soTimeout = 0
-                    channel(connection)
-                }
+                channel != null -> channel(connection)
                 kind == INFO -> answerInfo(socket)
                 // A kind of connection this node does not have, such as sound.
                 kind.startsWith("CFX") -> NodeLog.log("NODE", "$peer asked for $kind, which this node does not have")
