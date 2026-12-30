@@ -48,7 +48,7 @@ The node for Windows is in the [node](node/README.md) folder, the one for Androi
 - The node sends the sound of the PC, in the format of [docs/audio-protocol.md](docs/audio-protocol.md), and Remote Horizon OS plays it.
 - A node lets in only paired devices, over TLS 1.3. This is described in [docs/pairing-protocol.md](docs/pairing-protocol.md).
 - The UAC prompt and the lock screen of Windows show in the image and are answered from the headset, through a helper of the node.
-- An Android phone can be a node as well. Its screen stands in the headset next to the monitors of the PCs and takes the same mouse and keyboard. This is new and still being tried.
+- An Android phone can be a node as well. Its screen stands in the headset next to the monitors of the PCs and takes the same mouse and keyboard. It was tried with one phone so far.
 
 The order of work and the completion criteria for each stage are described in [ROADMAP.md](ROADMAP.md).
 
