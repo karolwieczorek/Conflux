@@ -214,6 +214,7 @@ The headset has no active PC and no preview. Every joined PC has a switch for ea
 - [x] Bring the connections and the switching of stage 5 to the headset.
 - [x] Show the monitors of several PCs at the same time, each as a panel of its own.
 - [x] Mark the screens of the PC that has the input.
+- [ ] Move the input to another PC with the mouse or a single key and without going to another panel: look at its screen, and click or tap Ctrl. Built as **look and click** in Remote Horizon OS v0.2.10 and not tried in the headset.
 - [ ] Ask the monitors of a PC without the input for one picture per second, and try a lower resolution for them. The first is built as **Lower rate** and was not tried.
 - [ ] Check in the headset that input reaches only the PC that has it, that buttons and keys are released on the previous one, and that a disconnected PC is handled.
 - [x] Measure what Remote Horizon OS costs the processor of the headset with two monitors of one PC.

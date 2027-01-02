@@ -2,6 +2,15 @@
 
 Conflux Remote for Horizon OS, the system of the Quest 3, built with [Meta Spatial SDK](https://developers.meta.com/horizon/documentation/spatial-sdk/). It belongs to stages 6 to 8 of [ROADMAP.md](../../ROADMAP.md), and [docs/spatial-client-brief.md](../../docs/spatial-client-brief.md) is its starting point.
 
+**Version 0.2.10:**
+
+- Look and click: turn your head to a screen of another PC, and a left click or a tap of Ctrl moves the mouse and the keyboard there. The screen has an amber frame when the click would do that.
+- While input is off, a click starts it on the PC whose screen you look at.
+- A switch for it on the page **Input** of the settings. It is on by default.
+- The release of the click that starts input no longer goes to the PC.
+
+What a test should look at is in [the test of v0.2.10](#the-test-of-v0210).
+
 **Version 0.2.9:**
 
 - An upright screen, such as that of a phone, is as tall as a 16:9 monitor and narrower. Other screens keep their size.
@@ -91,7 +100,7 @@ What a test should look at is in [the test of v0.2.0](#the-test-of-v020).
 The app is an immersive app with passthrough: the room stays visible, and panels stand in it.
 
 - **A monitor panel for every monitor that is switched on**, of every joined PC. It is a video panel of Spatial SDK (`VideoSurfacePanelRegistration`), and the H.264 decoder of a `VideoLink` writes straight into its surface. Every monitor has an image connection of its own. Six such panels are made when the app starts and stay hidden until a monitor needs one, so six monitors can be on at a time. How many streams the headset decodes at once is not known.
-- **A frame around every screen of the PC that has the input.** It is bright while the mouse and the keyboard go to that PC, and dim while that PC is chosen for the input but the input is off. The screens of the other PCs have none. A frame is four thin boxes around the panel that hang on it, so they move with it. They are objects of the scene and not panels: the headset draws at most 16 layers in a picture, every monitor panel is one of them, and a frame takes none.
+- **A frame around every screen of the PC that has the input.** It is bright while the mouse and the keyboard go to that PC, and dim while that PC is chosen for the input but the input is off. The screens of the other PCs have none. A frame is four thin boxes around the panel that hang on it, so they move with it. They are objects of the scene and not panels: the headset draws at most 16 layers in a picture, every monitor panel is one of them, and a frame takes none. A screen of another PC gets an amber frame while [look and click](#look-and-click) would move the input there.
 - **The control panel** shows the state of the connections, of the monitor panels and of the input as text, and has the button that opens and closes the settings.
 - **The settings panel** is where everything is changed. It is described below.
 
@@ -109,8 +118,8 @@ A column on the left chooses the page. The panel is worked with a controller or 
   - **Monitors**: a switch for each monitor the PC has. A monitor that is on gets a panel and a stream, and one that is off costs nothing. The first monitor of a newly joined PC is shown at once, and when the PC has listed its monitors, all of them are switched on. After that the choice is kept for that PC.
   - **Mouse and keyboard**: makes this PC the one that gets the input. One PC has it at a time, so switching it on for one switches it off for the other. With every switch off no PC gets the input.
   - **Sound of this PC**: plays its sound. One PC is heard at a time. With a node from before v0.1.2 the page says that the node sends no sound.
-- **Layout**: the width of a monitor panel, from which an upright screen takes its height instead, the distance of the starting layout, whether the places of the panels are kept across starts, whether the room is shown, and **Reset layout**, which puts every panel back in front of the user. Below them, whether the screens of the PC with the input get a frame, and how wide its bars are: 3, 6 or 12 mm.
-- **Input**: whether a left click turns input on, the pointer speed, whether the sound follows the input to another PC, whether the key service is on, with the buttons that open the settings of Android where it is turned on, a key that can stand in for the Windows key, and the two shortcuts.
+- **Layout**: the width of a monitor panel, from which an upright screen takes its height instead, the distance of the starting layout, whether the places of the panels are kept across starts, whether the room is shown, and **Reset layout**, which puts every panel back in front of the user. Below them, whether the screens of the PC with the input get a frame, and how wide the bars of every frame are: 3, 6 or 12 mm.
+- **Input**: whether a left click turns input on, whether [look and click](#look-and-click) moves it, the pointer speed, whether the sound follows the input to another PC, whether the key service is on, with the buttons that open the settings of Android where it is turned on, a key that can stand in for the Windows key, and the two shortcuts.
 - **Image**: the highest frame rate and bit rate asked of the PCs, and **Lower rate**, which asks for one picture per second from the monitors of a PC that does not have the input.
 - **Battery**: the level of the battery of the headset and what it is doing, the power source, and the charge rate, which is the current into the battery as the mean of the last half minute. Below them the temperature and the voltage of the battery, its health and its charge cycles, the heat of the headset and whether its battery saver is on. A value the headset does not report says `not reported`. The temperature carries a word for where it stands on the scale that chargers of lithium-ion batteries are built to, the JEITA guideline: `normal` from 10 to 45 °C, `warm` from 45 °C, where such a battery is charged slower or not at all, `hot` from 60 °C, where it is not charged, and `cold` below 10 °C. Where the headset draws its own lines is not known. **Processor used by this app** is the share of one core that this app keeps busy, as the mean of the last half minute, so an app that fills two cores says 200%. **Where it goes** splits it by what the threads of the app do: the picture of each monitor, the sound, the input and the logs, the main thread, and any other thread under the name the system has for it. The headset does not tell an app how busy its processor is as a whole, and the pictures are decoded by the decoder of the headset, outside the app, so neither is in these numbers. **All apps** opens the page of Android's settings that says how much of the battery each app used, and **This app** the one about this app. Under **Save power**, **Performance asked of the headset** chooses between the high level, which Spatial SDK asks for by itself, and the low one. The row is marked `[experimental]`: what the low level saves and what it costs was not measured. Then the switches: whether the header shows the battery, the level from which it counts as low (off, 10% or 20%), whether losing charge while plugged in is a warning, and whether the readings go to the log.
 - **About**: the versions, the PC that gets the logs, and how many log lines were lost.
@@ -130,7 +139,7 @@ A node lets in only the devices that are paired with it. The headset is paired w
 
 ### Input
 
-The switch **Mouse and keyboard** chooses the PC. The input itself then starts with **a left click of the mouse**, which is not sent to the PC, and **Ctrl+Alt+F3** turns it off and on. **Ctrl+Alt+F1** moves the input to the next PC. Both shortcuts reach no PC.
+The switch **Mouse and keyboard** chooses the PC. The input itself then starts with **a left click of the mouse**, which is not sent to the PC, and **Ctrl+Alt+F3** turns it off and on. **Ctrl+Alt+F1** moves the input to the next PC. Both shortcuts reach no PC. Without the keyboard or the settings, [look and click](#look-and-click) moves the input to any PC whose screen is shown.
 
 The switch does not start the input by itself, and this follows from the tests. A mouse connected to the headset sends its events to the window of the activity, wherever the user looks, and never to a panel. That window is granted pointer capture only while it holds the focus, and a press on a panel, which is what works a switch, has just moved the focus to that panel. The click of the mouse brings the focus back.
 
@@ -139,6 +148,21 @@ When input comes on, the app asks for pointer capture through the window of the 
 Input goes off by itself when the system takes the capture away, which a press on a panel with a controller or a hand does, and when the menu of the headset or its keyboard opens. A click of the mouse turns it on again.
 
 The keys of a keyboard connected to the headset reach the window of the activity and go to the PC from there.
+
+### Look and click
+
+Turn your head to a screen of a PC that does not have the input. After 0.3 seconds the screen gets an amber frame, and then a **left click** or a **tap of Ctrl** moves the mouse and the keyboard to that PC. The way back is the same.
+
+- **Looking alone moves nothing.** Without the click you can read another screen and go on typing on the PC that has the input.
+- **The click reaches neither PC**, its press and its release alike. The Ctrl goes to the PC that is left, as any key does, and the new one gets none of it.
+- **A tap of Ctrl** is either Ctrl key pressed alone for at most 0.3 seconds. With another key, a button or the wheel in between, as in Ctrl+C, it is none. Nor is Right Ctrl while it stands in for the Windows key.
+- **While a button of the mouse is held there is no amber frame** and nothing moves, so a drag is safe.
+- **While input is off**, the click starts it on the PC whose screen you look at, without the wait, and on the PC that had it last when you look at no screen. A tap of Ctrl does the same, but nothing when you look at no screen. Both need **A left click turns input on** in the settings.
+- **The nearest panel counts.** The control panel and the settings hide a screen that is behind them. A PC whose input is not connected cannot be chosen.
+
+The headset has no eye tracking, so what counts is the point straight ahead of the head and not of the eyes. Near an edge the look stays on the screen it was on until it has left that screen by 4 cm or is that far inside the next one.
+
+The direction of the head is read ten times per second, and only while a screen is shown whose PC could take the input over. The switch **Look and click moves the input** on the page **Input** of the settings turns all of it off. The amber frame is shown also when the frames of the page **Layout** are off, because nothing else says that a click is not for the PC with the input.
 
 ### The Windows key
 
@@ -201,10 +225,11 @@ The headset is not connected by cable, so the logs sent to the node are the only
 | Tag | Meaning |
 |---|---|
 | `SESSION` | Carries `client=quest` and the version of Spatial SDK, which tells its sessions from those of Remote Android |
-| `QUEST` | A step of the start-up and of the panels, in order: `registerFeatures`, `onCreate before the SDK`, `onCreate after the SDK`, `asset loader set up`, `settings` with every stored value, `registerPanels`, `onSceneReady`, and `created hidden` for each monitor panel and for the settings panel. For a monitor panel, named `panel1` to `panel6`: `settings asked`, `surface received`, `opened` with the PC and the monitor, `picture` with the size the decoder reported and, as `coded=`, the size of what it writes to the surface, `reshaped` with the shape the panel had and the one it has now, `shape kept` when it had the right one, `not reshaped` with the reason, `stream asked again` when the frame rate or bit rate changed, `closed`. `pc=N lists` when a PC named its monitors. `setting` for every change made in the settings panel, `settings opened` and `closed`, `panel moved` with the new place, `layout reset`. `battery usage` and `app battery usage` for the two buttons of the page of the battery, each with the page of Android's settings that was started or refused. `performance level asked=` with the level and, as `taken=`, whether the headset took the request. For the frame of a monitor panel: `frames created hidden` with the numbers of its objects, `frame laid out` with the size of the panel and the width of the bars, `frame live`, `frame paused` or `frame off` with what it was before, and after each of the first two and after every move of the panel a line with `top_bar_from_middle_m` and `expected_m`, which agree while the bars follow the panel |
-| `STATE` | Every five seconds: input, whether it is switched on for a PC and for which, capture, focus of the window and of the two panels, every monitor panel in use with its PC, its monitor, the state of its stream and its count of pictures, the state of the frame of each of them, the sound, the counters of movement with and without capture, and how many keys arrived through the window and through a panel |
+| `QUEST` | A step of the start-up and of the panels, in order: `registerFeatures`, `onCreate before the SDK`, `onCreate after the SDK`, `asset loader set up`, `settings` with every stored value, `registerPanels`, `onSceneReady`, and `created hidden` for each monitor panel and for the settings panel. For a monitor panel, named `panel1` to `panel6`: `settings asked`, `surface received`, `opened` with the PC and the monitor, `picture` with the size the decoder reported and, as `coded=`, the size of what it writes to the surface, `reshaped` with the shape the panel had and the one it has now, `shape kept` when it had the right one, `not reshaped` with the reason, `stream asked again` when the frame rate or bit rate changed, `closed`. `pc=N lists` when a PC named its monitors. `setting` for every change made in the settings panel, `settings opened` and `closed`, `panel shown` with the place a panel stands at, `panel moved` with the new one, `layout reset`. `battery usage` and `app battery usage` for the two buttons of the page of the battery, each with the page of Android's settings that was started or refused. `performance level asked=` with the level and, as `taken=`, whether the headset took the request. For the frame of a monitor panel: `frames created hidden` with the numbers of its objects, `frame laid out` with the size of the panel and the width of the bars, `frame live`, `frame paused`, `frame target` or `frame off` with what it was before, and after each of the first three and after every move of the panel a line with `top_bar_from_middle_m` and `expected_m`, which agree while the bars follow the panel |
+| `STATE` | Every five seconds: input, whether it is switched on for a PC and for which, capture, focus of the window and of the two panels, every monitor panel in use with its PC, its monitor, the state of its stream and its count of pictures, the state of the frame of each of them, as `look=` the panel the head points at with the fields of a `LOOK` line, also when that is a screen of the PC with the input, the sound, the counters of movement with and without capture, and how many keys arrived through the window and through a panel |
 | `CAPTURE` | `input on` with the PC and what turned it on, `request` with the focus at that moment, `deferred` when the window has no focus yet, `state=on` or `state=off`, `not granted` when no answer came within a second, `input off` with the reason |
-| `CAP`, `UNCAP`, `KEY` | As in Remote Android, with `route=` or `via=` saying whether the event came through the `window` of the activity or through the `control` or the `settings` panel. Of uncaptured movement every twentieth event is logged. `forwarded=true` on an `UNCAP` line marks an event that was sent to the PC without capture |
+| `CAP`, `UNCAP`, `KEY` | As in Remote Android, with `route=` or `via=` saying whether the event came through the `window` of the activity or through the `control` or the `settings` panel. Of uncaptured movement every twentieth event is logged. `forwarded=true` on an `UNCAP` line marks an event that was sent to the PC without capture. `forwarded=false` marks the press or the release of a click that started the input or moved it, on both kinds of lines |
+| `LOOK` | `target` when a screen got the amber frame, and `target gone` with how long it had it. `moved` when a click or a tap of Ctrl moved the input to the PC that was looked at, `started` when it turned input on there, and `kept on` when a screen of another PC was looked at but not for long enough or with a button held, so that the click went to the PC it always does. `by=` is `look-click` or `look-ctrl`, as in the `SWITCH` line that follows, and `tap_ms=` says for how long Ctrl was down. Each has the panel, the PC and the monitor, where on the panel the head pointed as `x=` and `y=`, from 0 at the left and the top to 1 at the right and the bottom, the size of the panel and its distance, `on_pc_ms=` and `on_panel_ms=` for how long that PC and that panel had been looked at, and the place of the head and its direction as `head=` and `along=` |
 | `FOCUS` | Focus of the window of the activity (`window=`), of the control panel (`control=`) and of the settings panel (`settings=`) |
 | `LIFECYCLE` | Activity state changes, and `session=` for the state of the VR session. `resume` also carries the state of the key service, as do the `QUEST` lines of the two buttons that open Android's settings: `keyservice=` for whether it runs, `listed=` for whether Android has it switched on, and `restricted_settings=`, which was meant to say `allowed`, `ignored` when the dialog was shown, or `errored` when the setting is blocked, and on the Quest 3 always says `unknown:SecurityException` |
 | `AUDIO` | `started` with the sample rate and the size of the player's buffer, `ended` with the reason, `unsupported` for a node without sound. Every five seconds: the bit rate, `received_ms`, `dropped_ms` for sound thrown away because the player was full, `waiting_ms` for sound in the player, `starts` for how often sound began on an empty player, and `underruns` |
@@ -215,6 +240,21 @@ The headset is not connected by cable, so the logs sent to the node are the only
 An uncaught exception is written to a file on the headset and sent as `CRASH` lines on the next start, so after a crash the app has to be started once more. A crash inside the native library of the SDK leaves no such record; the last `QUEST` line then shows how far the start got.
 
 As everywhere in the project, a key that types a character is logged without saying which one.
+
+## The test of v0.2.10
+
+It needs two PCs with a screen each in the headset, and input on.
+
+1. **Does the amber frame come?** Turn your head to a screen of the other PC. Its frame should come after a moment, on that one screen, go when you look away, and be easy to tell from the blue and the grey one.
+2. **Does a click move the input?** With the amber frame there, click the left button. The blue frame should move to the screens of that PC, and nothing should be clicked on either PC. Then go back the same way.
+3. **Does a tap of Ctrl do the same?** Then press Ctrl+C while a screen has the amber frame: it should copy on the PC with the input and move nothing.
+4. **Can you read another screen while you type**, without the input moving?
+5. **Is a drag safe?** Hold the left button on a window, look at a screen of the other PC and let go there. There should be no amber frame while the button is down, and the input should stay.
+6. **Does a click start the input where you look?** Turn input off with Ctrl+Alt+F3, look at a screen of the other PC and click. Then once more while you look at no screen: it should start on the PC that had it last. Then with a tap of Ctrl instead of the click.
+7. **Is the direction of the head good enough?** Does the amber frame come where you look, or do you have to turn your head further than feels natural? Does it flicker between two screens that touch? Above all: does it come on the other PC while you work on this one? A click then moves the input although it was meant for this PC.
+8. **Does the switch work?** With **Look and click moves the input** off on the page **Input**, no amber frame should come, and every click should go to the PC with the input.
+
+After these steps, work as usual for a while. The `LOOK` lines hold every frame and every move, and the `STATE` lines every five seconds where the head points while you work, which shows how far that is from what the eyes look at.
 
 ## The test of v0.2.6
 
