@@ -2066,8 +2066,8 @@ class ImmersiveActivity : AppSystemActivity(), SettingsHost {
         const val PROCESSOR_READ_MS = 5_000L
         const val CAPTURE_ANSWER_MS = 1_000L
 
-        /** How often the direction of the head is read while it matters. */
-        const val LOOK_POLL_MS = 100L
+        /** How often the direction of the head is read while it matters. A click and a tap of Ctrl read it once more. */
+        const val LOOK_POLL_MS = 150L
 
         /** The next try after a reading that failed. Each one that fails is a line in the log. */
         const val LOOK_RETRY_MS = 5_000L

@@ -162,7 +162,7 @@ Turn your head to a screen of a PC that does not have the input. After 0.3 secon
 
 The headset has no eye tracking, so what counts is the point straight ahead of the head and not of the eyes. Near an edge the look stays on the screen it was on until it has left that screen by 4 cm or is that far inside the next one.
 
-The direction of the head is read ten times per second, and only while a screen is shown whose PC could take the input over. The switch **Look and click moves the input** on the page **Input** of the settings turns all of it off. The amber frame is shown also when the frames of the page **Layout** are off, because nothing else says that a click is not for the PC with the input.
+The direction of the head is read about seven times per second, and only while a screen is shown whose PC could take the input over. A click and a tap of Ctrl read it once more. The switch **Look and click moves the input** on the page **Input** of the settings turns all of it off. The amber frame is shown also when the frames of the page **Layout** are off, because nothing else says that a click is not for the PC with the input.
 
 ### The Windows key
 
