@@ -101,6 +101,9 @@ object RemoteSettings {
 
     var clickTurnsInputOn by BooleanSetting("click_turns_input_on", true)
 
+    /** Whether a left click or a tap of Ctrl moves the input to the PC whose screen the user looks at. */
+    var lookAndClick by BooleanSetting("look_and_click", true)
+
     /** The movement of the mouse is multiplied by this before it goes to the PC. */
     var pointerSpeed by FloatSetting("pointer_speed", 1.0f, SPEED_MIN, SPEED_MAX)
 
