@@ -153,7 +153,7 @@ class ImmersiveActivity : AppSystemActivity(), SettingsHost {
         /** The mouse and the keyboard go to the PC. */
         LIVE("live"),
 
-        /** The PC does not have the input. The user looks at this screen, and a click or a tap of Ctrl moves the input to its PC. */
+        /** The user looks at this screen of a PC without the input, and a click or a tap of Ctrl moves the input there. */
         TARGET("target"),
     }
 
@@ -216,8 +216,11 @@ class ImmersiveActivity : AppSystemActivity(), SettingsHost {
     private var windowTargetReady = false
     private var buttonState = 0
 
-    /** The release of the click that turned input on is not for the PC. */
-    private var swallowRelease = false
+    /** Keeps a click that turned input on or moved it from every PC. */
+    private val leftClick = LeftClick()
+
+    /** Notices a tap of Ctrl, which moves the input as a click does. */
+    private val ctrlTap = CtrlTap()
 
     /** Movement comes in fractions of a pixel once it is scaled; what is left of them is carried over. */
     private var carryX = 0f
@@ -416,6 +419,7 @@ class ImmersiveActivity : AppSystemActivity(), SettingsHost {
         // The menu of the headset or its keyboard is open, so the mouse and
         // the keyboard are wanted there and not on the PC.
         if (state != SessionState.FOCUSED && inputOn) inputOff("session=$state")
+        if (state != SessionState.FOCUSED) ctrlTap.forget()
     }
 
     override fun onResume() {
@@ -427,6 +431,7 @@ class ImmersiveActivity : AppSystemActivity(), SettingsHost {
     override fun onPause() {
         super.onPause()
         resumed = false
+        ctrlTap.forget()
         RemoteLog.log("LIFECYCLE", "pause")
     }
 
@@ -736,7 +741,10 @@ class ImmersiveActivity : AppSystemActivity(), SettingsHost {
         return read
     }
 
-    /** The panels that are shown. Those that are no screen hide what is behind them, and so does the screen of a PC that cannot get the input. */
+    /**
+     * The panels that are shown. Those that are no screen only hide what is
+     * behind them, and so does the screen of a PC that cannot get the input.
+     */
     private fun lookPanels(): List<LookPanel> {
         val panels = ArrayList<LookPanel>()
         for (slot in slots) {
@@ -786,6 +794,42 @@ class ImmersiveActivity : AppSystemActivity(), SettingsHost {
             hit.panel.size.height,
             hit.distanceM,
         )
+    }
+
+    /**
+     * Gives the input to the PC whose screen the user looks at, if a click or
+     * a tap of Ctrl, named by [by], is to do that now. [held] says that
+     * a button of the mouse is down, apart from the one that was just clicked,
+     * and [tapMs] for how long Ctrl was. Returns whether it did.
+     */
+    private fun chooseByLook(by: String, held: Boolean, tapMs: Long? = null): Boolean {
+        if (!lookMatters()) return false
+        // The head may have turned since it was last read.
+        if (!takeLook(held)) return false
+        val how = "by=$by" + if (tapMs != null) " tap_ms=$tapMs" else ""
+        val chosen = look.chosen(inputOn)
+        val pc = chosen?.let { hit -> Pcs.list.firstOrNull { it.number == hit.panel.pc } }
+        if (chosen == null || pc == null) {
+            // Another PC was looked at, and too briefly or during a drag. How
+            // often that happens shows whether the times are right.
+            val passed = look.hit?.takeIf { it.panel.pc != null && it.panel.pc != Pcs.active?.number }
+            if (passed != null) {
+                RemoteLog.log(
+                    "LOOK",
+                    "kept on pc=${Pcs.active?.number} $how held=$held ${describe(passed)} ${lookTimes()} $lookRay",
+                )
+            }
+            return false
+        }
+        val what = if (inputOn) "moved from=pc=${Pcs.active?.number}" else "started"
+        RemoteLog.log("LOOK", "$what $how ${describe(chosen)} ${lookTimes()} $lookRay")
+        // What was looked at is the PC with the input from now on, and no target.
+        look.clear()
+        syncTarget()
+        if (pc !== Pcs.active) Pcs.switchTo(pc, by)
+        if (!inputOn) inputOn(by)
+        lastEvent = "input to PC ${pc.number} by looking at it"
+        return true
     }
 
     private fun lookTimes() = "on_pc_ms=${look.onPcMs} on_panel_ms=${look.onPanelMs}"
@@ -1633,7 +1677,6 @@ class ImmersiveActivity : AppSystemActivity(), SettingsHost {
     private fun inputOff(reason: String) {
         inputOn = false
         capturePending = false
-        swallowRelease = false
         KeyForwarder.capturing = false
         // The PC will not see the release of what is held now.
         Pcs.releaseAll()
@@ -1688,8 +1731,9 @@ class ImmersiveActivity : AppSystemActivity(), SettingsHost {
     }
 
     private fun onCapturedEvent(e: MotionEvent, route: String): Boolean {
-        buttonState = e.buttonState
+        noteMouse(e)
         val action = e.actionMasked
+        var forPc = true
         val isMove = action == MotionEvent.ACTION_MOVE || action == MotionEvent.ACTION_HOVER_MOVE
         if (isMove && e.isFromSource(InputDevice.SOURCE_MOUSE_RELATIVE)) {
             // The system batches samples; the deltas of all of them add up to the movement.
@@ -1704,9 +1748,9 @@ class ImmersiveActivity : AppSystemActivity(), SettingsHost {
         } else if (action == MotionEvent.ACTION_SCROLL) {
             sendScroll(e)
         } else if (action == MotionEvent.ACTION_BUTTON_PRESS || action == MotionEvent.ACTION_BUTTON_RELEASE) {
-            sendButton(e)
+            forPc = sendButton(e)
         }
-        RemoteLog.log("CAP", "${describe(e)} route=$route")
+        RemoteLog.log("CAP", "${describe(e)} route=$route${if (forPc) "" else " forwarded=false"}")
         if (!isMove) lastEvent = "CAP ${MotionEvent.actionToString(action)}"
         return true
     }
@@ -1718,22 +1762,43 @@ class ImmersiveActivity : AppSystemActivity(), SettingsHost {
      */
     private fun onWindowPointerEvent(e: MotionEvent): Boolean {
         if (!e.isFromSource(InputDevice.SOURCE_MOUSE)) {
+            // A captured event comes by here as well, before it reaches onCapturedEvent.
             onUncapturedEvent(e, ROUTE_WINDOW)
             return false
         }
+        noteMouse(e)
         if (inputOn) {
             forwardUncaptured(e)
             return true
         }
         onUncapturedEvent(e, ROUTE_WINDOW)
-        val click = e.actionMasked == MotionEvent.ACTION_BUTTON_PRESS && e.actionButton == MotionEvent.BUTTON_PRIMARY
-        if (click && RemoteSettings.inputEnabled && RemoteSettings.clickTurnsInputOn && Pcs.active != null) {
-            // The click itself is not for the PC, and neither is its release.
-            swallowRelease = true
-            inputOn("mouse click")
-            return true
-        }
-        return false
+        if (e.actionMasked != MotionEvent.ACTION_BUTTON_PRESS) return false
+        // The click itself is not for the PC, and neither is its release.
+        return !leftClick.isForPc(e.actionButton == MotionEvent.BUTTON_PRIMARY, pressed = true) { startByClick(e) }
+    }
+
+    /**
+     * A left click while input is off: turns input on, for the PC whose
+     * screen the user looks at, or else for the one that had it last.
+     * Returns false when a click is not to do that.
+     */
+    private fun startByClick(e: MotionEvent): Boolean {
+        if (!RemoteSettings.inputEnabled || !RemoteSettings.clickTurnsInputOn || Pcs.active == null) return false
+        if (!chooseByLook(BY_CLICK, held = othersHeld(e))) inputOn("mouse click")
+        return true
+    }
+
+    /** Whether a button is down besides the left one. */
+    private fun othersHeld(e: MotionEvent) = (e.buttonState and MotionEvent.BUTTON_PRIMARY.inv()) != 0
+
+    /**
+     * Notes what matters in every event of the mouse, with and without
+     * capture: which buttons are down, and that a Ctrl is used with the mouse.
+     */
+    private fun noteMouse(e: MotionEvent) {
+        buttonState = e.buttonState
+        val action = e.actionMasked
+        if (action == MotionEvent.ACTION_BUTTON_PRESS || action == MotionEvent.ACTION_SCROLL) ctrlTap.onMouse()
     }
 
     /**
@@ -1742,7 +1807,6 @@ class ImmersiveActivity : AppSystemActivity(), SettingsHost {
      * headset has reached an edge, so this works as captured movement does.
      */
     private fun forwardUncaptured(e: MotionEvent) {
-        buttonState = e.buttonState
         val action = e.actionMasked
         when (action) {
             MotionEvent.ACTION_HOVER_MOVE, MotionEvent.ACTION_MOVE -> {
@@ -1761,10 +1825,8 @@ class ImmersiveActivity : AppSystemActivity(), SettingsHost {
                 RemoteLog.log("UNCAP", "${describe(e)} via=window forwarded=true")
             }
             MotionEvent.ACTION_BUTTON_PRESS, MotionEvent.ACTION_BUTTON_RELEASE -> {
-                val startedInput = swallowRelease && action == MotionEvent.ACTION_BUTTON_RELEASE &&
-                    e.actionButton == MotionEvent.BUTTON_PRIMARY
-                if (startedInput) swallowRelease = false else sendButton(e)
-                RemoteLog.log("UNCAP", "${describe(e)} via=window forwarded=${!startedInput}")
+                val forPc = sendButton(e)
+                RemoteLog.log("UNCAP", "${describe(e)} via=window forwarded=$forPc")
                 lastEvent = "mouse ${MotionEvent.actionToString(action)} without capture"
             }
             // ACTION_DOWN, ACTION_UP and the hover enter and exit repeat what the above say.
@@ -1791,11 +1853,20 @@ class ImmersiveActivity : AppSystemActivity(), SettingsHost {
         )
     }
 
-    /** ACTION_DOWN and ACTION_UP are not sent for every button change, the button actions are. */
-    private fun sendButton(e: MotionEvent) {
-        wireButton(e.actionButton)?.let {
-            Pcs.active?.input?.button(it, pressed = e.actionMasked == MotionEvent.ACTION_BUTTON_PRESS)
+    /**
+     * Sends the press or the release of a button, unless it belongs to a
+     * click that moves the input to the PC the user looks at. Returns whether
+     * it was for the PC.
+     *
+     * ACTION_DOWN and ACTION_UP are not sent for every button change, the button actions are.
+     */
+    private fun sendButton(e: MotionEvent): Boolean {
+        val pressed = e.actionMasked == MotionEvent.ACTION_BUTTON_PRESS
+        val forPc = leftClick.isForPc(e.actionButton == MotionEvent.BUTTON_PRIMARY, pressed) {
+            inputOn && chooseByLook(BY_CLICK, held = othersHeld(e))
         }
+        if (forPc) wireButton(e.actionButton)?.let { Pcs.active?.input?.button(it, pressed) }
+        return forPc
     }
 
     /**
@@ -1850,6 +1921,7 @@ class ImmersiveActivity : AppSystemActivity(), SettingsHost {
         if (e.action == KeyEvent.ACTION_DOWN && e.repeatCount == 0) {
             if (via == ROUTE_WINDOW) keysWindow++ else keysPanel++
         }
+        val tapMs = ctrlTapMs(e)
         // Ctrl+Alt+F3 belongs to this app and reaches no PC. It works without
         // the mouse, which cannot press a switch while it is captured.
         if (e.keyCode == KeyEvent.KEYCODE_F3 && e.isCtrlPressed && e.isAltPressed) {
@@ -1869,7 +1941,28 @@ class ImmersiveActivity : AppSystemActivity(), SettingsHost {
         }
         val result = KeyForwarder.handle(e, via)
         if (e.repeatCount == 0) lastEvent = "KEY ${result.description.substringBefore(" src=")} via=$via"
+        // Only now, so that the PC that is left gets the release of Ctrl and the new one gets neither half.
+        if (tapMs != null) chooseByLook(BY_CTRL, held = buttonState != 0, tapMs)
         return result.consumed
+    }
+
+    /** For how long Ctrl was down, when [e] ends a tap of it, and null otherwise. */
+    private fun ctrlTapMs(e: KeyEvent): Long? {
+        if (e.action != KeyEvent.ACTION_DOWN && e.action != KeyEvent.ACTION_UP) return null
+        if (e.isCanceled) {
+            ctrlTap.forget()
+            return null
+        }
+        val isCtrl = e.keyCode == KeyEvent.KEYCODE_CTRL_LEFT || e.keyCode == KeyEvent.KEYCODE_CTRL_RIGHT
+        return ctrlTap.onKey(
+            e.keyCode,
+            pressed = e.action == KeyEvent.ACTION_DOWN,
+            repeat = e.repeatCount > 0,
+            // A Ctrl that stands in for the Windows key is no Ctrl.
+            ctrl = isCtrl && e.scanCode != KeyForwarder.windowsKeyStandIn,
+            held = buttonState != 0,
+            atMs = e.eventTime,
+        )
     }
 
     // --- Helpers -----------------------------------------------------------
@@ -1937,6 +2030,10 @@ class ImmersiveActivity : AppSystemActivity(), SettingsHost {
 
         /** Says in the logs that a key came from the key service, before the system saw it. */
         const val ROUTE_SERVICE = "service"
+
+        /** What moved the input to the PC the user looks at, for the logs. */
+        const val BY_CLICK = "look-click"
+        const val BY_CTRL = "look-ctrl"
 
         /** The settings app of Android itself, which the headset has but does not show in its menus. */
         const val ANDROID_SETTINGS = "com.android.settings"
