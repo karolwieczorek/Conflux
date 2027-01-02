@@ -284,6 +284,7 @@ class ImmersiveActivity : AppSystemActivity(), SettingsHost {
             "settings width_m=${RemoteSettings.panelWidthM} distance_m=${RemoteSettings.distanceM} " +
                 "keep_places=${RemoteSettings.keepPlaces} show_room=${RemoteSettings.showRoom} " +
                 "input_enabled=${RemoteSettings.inputEnabled} click_turns_input_on=${RemoteSettings.clickTurnsInputOn} " +
+                "look_and_click=${RemoteSettings.lookAndClick} " +
                 "pointer_speed=${RemoteSettings.pointerSpeed} sound_on=${RemoteSettings.soundOn} " +
                 "sound_pc=${RemoteSettings.soundPc} sound_follows_input=${RemoteSettings.soundFollowsInput} " +
                 "max_fps=${RemoteSettings.maxFps} max_bitrate_kbps=${RemoteSettings.maxBitrateKbps} " +
@@ -602,9 +603,9 @@ class ImmersiveActivity : AppSystemActivity(), SettingsHost {
             val pc = slot.pc
             val wanted = when {
                 pc == null -> FrameState.OFF
-                // Also with the frames of the settings off: without it
-                // nothing would say that the next click is not for the PC
-                // that has the input.
+                // Also when the settings have the other frames off: nothing
+                // else would say that the next click is not for the PC that
+                // has the input.
                 slot === targetSlot -> FrameState.TARGET
                 !RemoteSettings.frameOn || !isInputTarget(pc) -> FrameState.OFF
                 inputOn -> FrameState.LIVE
@@ -691,7 +692,8 @@ class ImmersiveActivity : AppSystemActivity(), SettingsHost {
      * can be any PC, but only when a click may turn input on.
      */
     private fun lookMatters(): Boolean {
-        if (!sceneReady || !resumed || !sessionFocused || !RemoteSettings.inputEnabled) return false
+        if (!RemoteSettings.lookAndClick || !RemoteSettings.inputEnabled) return false
+        if (!sceneReady || !resumed || !sessionFocused) return false
         if (!inputOn && !RemoteSettings.clickTurnsInputOn) return false
         return slots.any { slot ->
             val pc = slot.pc
@@ -840,7 +842,7 @@ class ImmersiveActivity : AppSystemActivity(), SettingsHost {
      * the head is from what the eyes look at.
      */
     private fun lookState(): String {
-        if (!sceneReady || !sessionFocused) return "none"
+        if (!RemoteSettings.lookAndClick || !sceneReady || !sessionFocused) return "off"
         return try {
             val ray = LookRay.ofHead(scene.getViewerPose())
             "${ray.nearest(lookPanels())?.let { describe(it) } ?: "panel=none"} $ray"
@@ -1130,7 +1132,7 @@ class ImmersiveActivity : AppSystemActivity(), SettingsHost {
         render()
     }
 
-    /** The PC that gets the input changed, by the settings or by Ctrl+Alt+F1. */
+    /** The PC that gets the input changed: by the settings, by Ctrl+Alt+F1, or by looking at its screen. */
     private fun onInputPcChanged() {
         val pc = Pcs.active
         step("input pc=${pc?.number} enabled=${RemoteSettings.inputEnabled} on=$inputOn")
@@ -1594,6 +1596,7 @@ class ImmersiveActivity : AppSystemActivity(), SettingsHost {
         text.append('\n').append("last event: ").append(lastEvent)
         panel.status.text = text
         panel.settingsButton.text = if (settingsShown) "Close the settings" else "Settings"
+        panel.explain(RemoteSettings.lookAndClick)
     }
 
     private fun describe(link: VideoLink): String = buildString {

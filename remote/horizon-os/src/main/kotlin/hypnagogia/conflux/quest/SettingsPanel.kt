@@ -427,7 +427,10 @@ class SettingsPanel(context: Context, private val host: SettingsHost) : PanelRoo
         heading("Frame")
         row(
             "Frame around the screens of the PC with the input",
-            { "Bright while the mouse and the keyboard go to that PC, dim while input is off." },
+            {
+                "Bright while the mouse and the keyboard go to that PC, dim while input is off. " +
+                    "The amber frame of look and click is shown either way."
+            },
             toggle({ RemoteSettings.frameOn }) {
                 RemoteSettings.frameOn = it
                 host.settingChanged("frame_on=$it")
@@ -451,6 +454,17 @@ class SettingsPanel(context: Context, private val host: SettingsHost) : PanelRoo
             toggle({ RemoteSettings.clickTurnsInputOn }) {
                 RemoteSettings.clickTurnsInputOn = it
                 host.settingChanged("click_turns_input_on=$it")
+            },
+        )
+        row(
+            "Look and click moves the input",
+            {
+                "Turn your head to a screen of another PC. Once it has an amber frame, a left click or a tap of Ctrl " +
+                    "moves the mouse and the keyboard there. Looking alone moves nothing."
+            },
+            toggle({ RemoteSettings.lookAndClick }) {
+                RemoteSettings.lookAndClick = it
+                host.settingChanged("look_and_click=$it")
             },
         )
         row(

@@ -47,6 +47,7 @@ class ControlPanel(context: Context) : PanelRoot(context) {
 
     val status = TextView(context)
     val settingsButton = Button(context)
+    private val hint = TextView(context)
 
     init {
         orientation = VERTICAL
@@ -63,12 +64,17 @@ class ControlPanel(context: Context) : PanelRoot(context) {
         settingsButton.textSize = 13f
         addView(settingsButton, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
 
-        val hint = TextView(context)
-        hint.text = "A left click of the mouse turns input to the PC on, Ctrl+Alt+F3 turns it off. " +
-            "Ctrl+Alt+F1: input to the next PC."
+        explain(lookAndClick = false)
         hint.textSize = 11f
         hint.setTextColor(0xFF8A8F98.toInt())
         hint.gravity = Gravity.CENTER
         addView(hint, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+    }
+
+    /** Says below the button how the input is worked, with look and click if the settings have it on. */
+    fun explain(lookAndClick: Boolean) {
+        hint.text = "A left click of the mouse turns input to the PC on, Ctrl+Alt+F3 turns it off. " +
+            "Ctrl+Alt+F1: input to the next PC." +
+            if (lookAndClick) " A left click or a tap of Ctrl: input to the PC whose screen has the amber frame." else ""
     }
 }
