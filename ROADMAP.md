@@ -214,7 +214,7 @@ The headset has no active PC and no preview. Every joined PC has a switch for ea
 - [x] Bring the connections and the switching of stage 5 to the headset.
 - [x] Show the monitors of several PCs at the same time, each as a panel of its own.
 - [x] Mark the screens of the PC that has the input.
-- [ ] Move the input to another PC with the mouse or a single key and without going to another panel: look at its screen, and click or tap Ctrl. Built as **look and click** in Remote Horizon OS v0.2.10 and not tried in the headset.
+- [x] Move the input to another PC with the mouse or a single key and without going to another panel: look at its screen, and click or tap Ctrl.
 - [ ] Ask the monitors of a PC without the input for one picture per second, and try a lower resolution for them. The first is built as **Lower rate** and was not tried.
 - [ ] Check in the headset that input reaches only the PC that has it, that buttons and keys are released on the previous one, and that a disconnected PC is handled.
 - [x] Measure what Remote Horizon OS costs the processor of the headset with two monitors of one PC.
@@ -223,6 +223,8 @@ The headset has no active PC and no preview. Every joined PC has a switch for ea
 **Done when:** the user sees the screens of at least two computers, can move the input from one to the other without setting the session up again by hand, and input reaches the right PC.
 
 The first three ticked items were confirmed on a Quest 3 on 2026-12-05, with Remote Horizon OS v0.1.8: three screens of two PCs stood in space, and the input moved to the other PC and back, with the frame following it. What the input did on the PCs was not part of that test. The processor was measured on 2026-12-06 with v0.2.6: the app kept 51 to 88% of one core busy, and the pictures of the two monitors took 2 to 3% and less than 1% of it. The pictures are decoded outside the app, so that is not in these numbers. The details are in the [README of Remote Horizon OS](remote/horizon-os/README.md#the-test-of-v026).
+
+Look and click was confirmed on 2027-01-02 with v0.2.10: in twenty minutes the input moved 34 times between a PC and a phone by looking at a screen and clicking or tapping Ctrl, and never by the shortcut. The direction of the head was precise enough for it. The switch that turns it off was not tried. The details are in the [same README](remote/horizon-os/README.md#the-test-of-v0210).
 
 For measurements, here and in stage 5, we assume about 30–60 FPS for the desktop stream of the computer that has the input and about 1 FPS for the others. For those we will also test a lower resolution.
 

@@ -256,6 +256,18 @@ It needs two PCs with a screen each in the headset, and input on.
 
 After these steps, work as usual for a while. The `LOOK` lines hold every frame and every move, and the `STATE` lines every five seconds where the head points while you work, which shows how far that is from what the eyes look at.
 
+### What it showed
+
+Run on 2027-01-02 for twenty minutes of work with two nodes: a PC with two monitors and a phone, whose upright screen stands right next to one of them. The user likes it a lot. The log has no error.
+
+- A click moved the input 32 times and started it 3 times, and a tap of Ctrl moved it twice, once each way, with the key down for 59 and 39 ms. Ctrl+Alt+F1 was not used once. The press and the release of these clicks were kept from both nodes.
+- The direction of the head is good enough, also for the screen of the phone, which is 0.41 m wide. Of the readings taken every five seconds while input was on, nine in ten were on a screen of the PC with the input. On that screen the head points a little above the middle.
+- The click came half a second after the amber frame, as the median, and 0.12 seconds after it at the soonest. One click came too soon, after 0.26 of the 0.3 seconds, and went to the PC with the input.
+- That click was held for 3.8 seconds with the head turned to the other PC. No amber frame came and the input stayed.
+- Sixteen amber frames were not followed by a click, fifteen of them on the phone, most for less than a second. Whether the user looked there on purpose is not known.
+- A shortcut with Ctrl moved nothing. No amber frame was there at the time.
+- Not tried: the switch in the settings, a shortcut with Ctrl while an amber frame is there, and starting the input with a tap of Ctrl.
+
 ## The test of v0.2.6
 
 1. **Does Processor used by this app show a number**, and does it fall when a monitor is switched off?
