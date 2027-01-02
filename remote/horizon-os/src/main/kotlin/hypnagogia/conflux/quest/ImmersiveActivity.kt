@@ -57,6 +57,7 @@ import com.meta.spatial.toolkit.ViewPanelRegistration
 import com.meta.spatial.toolkit.getAbsoluteTransform
 import com.meta.spatial.vr.VRFeature
 import hypnagogia.conflux.shared.AudioLink
+import hypnagogia.conflux.shared.InputLink
 import hypnagogia.conflux.shared.InputProtocol
 import hypnagogia.conflux.shared.KeyForwarder
 import hypnagogia.conflux.shared.Pc
@@ -89,7 +90,8 @@ import kotlin.math.sqrt
  * one of them.
  *
  * The screens of the PC that has the input stand in a frame. It is made of
- * plain objects of the scene, which are not panels.
+ * plain objects of the scene, which are not panels. A screen of another PC
+ * gets a frame of its own colour while the user looks at it.
  *
  * There is no cable to the headset, so every step that can fail is logged to
  * the node.
@@ -150,6 +152,9 @@ class ImmersiveActivity : AppSystemActivity(), SettingsHost {
 
         /** The mouse and the keyboard go to the PC. */
         LIVE("live"),
+
+        /** The PC does not have the input. The user looks at this screen, and a click or a tap of Ctrl moves the input to its PC. */
+        TARGET("target"),
     }
 
     private val handler = Handler(Looper.getMainLooper())
@@ -183,6 +188,22 @@ class ImmersiveActivity : AppSystemActivity(), SettingsHost {
 
     /** True between onResume and onPause, which is when keys from the key service are for this app. */
     private var resumed = false
+
+    /** True while neither the menu of the headset nor its keyboard is open. */
+    private var sessionFocused = false
+
+    /** Where the user looks, while that can matter. */
+    private val look = LookTracker()
+
+    /** The last reading of it, for the log. */
+    private var lookRay: LookRay? = null
+
+    /** True while the direction of the head is read again and again. */
+    private var looking = false
+
+    /** The panel that stands in the frame of a target, and since when. */
+    private var targetSlot: MonitorSlot? = null
+    private var targetSinceMs = 0L
 
     private var settingsAppLogged = false
 
@@ -391,6 +412,7 @@ class ImmersiveActivity : AppSystemActivity(), SettingsHost {
     override fun onSessionStateChanged(state: SessionState) {
         super.onSessionStateChanged(state)
         RemoteLog.log("LIFECYCLE", "session=$state")
+        sessionFocused = state == SessionState.FOCUSED
         // The menu of the headset or its keyboard is open, so the mouse and
         // the keyboard are wanted there and not on the PC.
         if (state != SessionState.FOCUSED && inputOn) inputOff("session=$state")
@@ -451,6 +473,7 @@ class ImmersiveActivity : AppSystemActivity(), SettingsHost {
         entity.setComponents(Transform(pose), Grabbable(), Visible(true))
         placed[place] = entity
         lastPlace[place] = floats(pose)
+        step("panel shown place=$place at=${describe(floats(pose))}")
     }
 
     /** Hides [entity]. A hidden panel is not to be grabbed either, which the samples of the SDK see to as well. */
@@ -459,6 +482,8 @@ class ImmersiveActivity : AppSystemActivity(), SettingsHost {
         lastPlace.remove(place)
         entity.setComponents(Grabbable(enabled = false), Visible(false))
     }
+
+    private fun describe(place: FloatArray) = place.joinToString(",") { "%.2f".format(Locale.ROOT, it) }
 
     private fun storedPose(place: String): Pose? {
         if (!RemoteSettings.keepPlaces) return null
@@ -476,7 +501,7 @@ class ImmersiveActivity : AppSystemActivity(), SettingsHost {
                 if (before == null || before.indices.any { abs(before[it] - now[it]) > PLACE_TOLERANCE }) {
                     lastPlace[place] = now
                     RemoteSettings.setPlace(place, now)
-                    step("panel moved place=$place to=${now.joinToString(",") { "%.2f".format(Locale.ROOT, it) }}")
+                    step("panel moved place=$place to=${describe(now)}")
                     slots.firstOrNull { it.pc != null && it.place == place }?.let { logFrame(it, "the panel moved") }
                 }
             }
@@ -526,6 +551,7 @@ class ImmersiveActivity : AppSystemActivity(), SettingsHost {
         val frames = mapOf(
             FrameState.LIVE to createBars(panel, FRAME_LIVE),
             FrameState.PAUSED to createBars(panel, FRAME_PAUSED),
+            FrameState.TARGET to createBars(panel, FRAME_TARGET),
         )
         slot.frames = frames
         step(
@@ -562,14 +588,20 @@ class ImmersiveActivity : AppSystemActivity(), SettingsHost {
     /**
      * Shows a frame around every screen of the PC that has the input: the
      * bright one while the mouse and the keyboard go to that PC, the dim one
-     * while they do not. Called whenever any of that may have changed.
+     * while they do not. The screen of another PC that a click would choose
+     * has the frame of a target. Called whenever any of that may have changed.
      */
     private fun syncFrames() {
         if (!sceneReady) return
         for (slot in slots) {
             val pc = slot.pc
             val wanted = when {
-                pc == null || !RemoteSettings.frameOn || !isInputTarget(pc) -> FrameState.OFF
+                pc == null -> FrameState.OFF
+                // Also with the frames of the settings off: without it
+                // nothing would say that the next click is not for the PC
+                // that has the input.
+                slot === targetSlot -> FrameState.TARGET
+                !RemoteSettings.frameOn || !isInputTarget(pc) -> FrameState.OFF
                 inputOn -> FrameState.LIVE
                 else -> FrameState.PAUSED
             }
@@ -640,6 +672,136 @@ class ImmersiveActivity : AppSystemActivity(), SettingsHost {
                     reason,
                 ),
             )
+        }
+    }
+
+    // --- Where the user looks ----------------------------------------------
+
+    /** Whether the input of [pc] is connected, so that it can be moved there. */
+    private fun canTakeInput(pc: Pc) = pc.input.state == InputLink.State.CONNECTED
+
+    /**
+     * Whether it makes a difference now where the user looks: a screen is
+     * shown whose PC could get the input by a click. While input is off that
+     * can be any PC, but only when a click may turn input on.
+     */
+    private fun lookMatters(): Boolean {
+        if (!sceneReady || !resumed || !sessionFocused || !RemoteSettings.inputEnabled) return false
+        if (!inputOn && !RemoteSettings.clickTurnsInputOn) return false
+        return slots.any { slot ->
+            val pc = slot.pc
+            pc != null && canTakeInput(pc) && (!inputOn || pc !== Pcs.active)
+        }
+    }
+
+    /** Begins to follow the look, or stops, whichever is due. */
+    private fun syncLook() {
+        val matters = lookMatters()
+        if (matters == looking) return
+        looking = matters
+        handler.removeCallbacks(lookPoll)
+        if (matters) {
+            handler.post(lookPoll)
+        } else {
+            look.clear()
+            syncTarget()
+        }
+    }
+
+    /** Reads where the head points a few times per second, for as long as it matters. */
+    private val lookPoll = object : Runnable {
+        override fun run() {
+            syncLook()
+            if (!looking) return
+            val read = takeLook(held = buttonState != 0)
+            handler.postDelayed(this, if (read) LOOK_POLL_MS else LOOK_RETRY_MS)
+        }
+    }
+
+    /**
+     * Reads where the head points now. [held] says that a button of the mouse
+     * is down, which keeps every PC from becoming the target. Returns false
+     * when the headset did not tell.
+     */
+    private fun takeLook(held: Boolean): Boolean {
+        var read = false
+        guarded("look") {
+            val ray = LookRay.ofHead(scene.getViewerPose())
+            look.take(ray, lookPanels(), Pcs.active?.number, held, SystemClock.elapsedRealtime())
+            lookRay = ray
+            read = true
+        }
+        if (!read) look.clear()
+        syncTarget()
+        return read
+    }
+
+    /** The panels that are shown. Those that are no screen hide what is behind them, and so does the screen of a PC that cannot get the input. */
+    private fun lookPanels(): List<LookPanel> {
+        val panels = ArrayList<LookPanel>()
+        for (slot in slots) {
+            val pc = slot.pc ?: continue
+            val entity = slot.entity ?: continue
+            val number = pc.number.takeIf { canTakeInput(pc) }
+            panels += LookPanel(slot.name, number, getAbsoluteTransform(entity), slot.size)
+        }
+        placed[PLACE_CONTROL]?.let {
+            val size = PanelSize(CONTROL_WIDTH_M, CONTROL_HEIGHT_M)
+            panels += LookPanel(PLACE_CONTROL, null, getAbsoluteTransform(it), size)
+        }
+        placed[PLACE_SETTINGS]?.let {
+            val size = PanelSize(SETTINGS_WIDTH_M, SETTINGS_HEIGHT_M)
+            panels += LookPanel(PLACE_SETTINGS, null, getAbsoluteTransform(it), size)
+        }
+        return panels
+    }
+
+    /** Moves the frame of the target to the screen that is the target now, if that changed. */
+    private fun syncTarget() {
+        val target = look.target
+        val slot = target?.let { hit -> slots.firstOrNull { it.pc != null && it.name == hit.panel.name } }
+        if (slot === targetSlot) return
+        val before = targetSlot
+        val now = SystemClock.elapsedRealtime()
+        if (before != null) {
+            RemoteLog.log("LOOK", "target gone panel=${before.name} pc=${before.pc?.number} after_ms=${now - targetSinceMs}")
+        }
+        if (target != null) RemoteLog.log("LOOK", "target ${describe(target)} ${lookTimes()} $lookRay")
+        targetSlot = slot
+        targetSinceMs = now
+        syncFrames()
+    }
+
+    private fun describe(hit: LookHit): String {
+        val slot = slots.firstOrNull { it.name == hit.panel.name }
+        return String.format(
+            Locale.ROOT,
+            "panel=%s pc=%s monitor=%s x=%.3f y=%.3f size_m=%.2fx%.2f distance_m=%.2f",
+            hit.panel.name,
+            slot?.pc?.number ?: "none",
+            slot?.let { it.monitor + 1 } ?: "none",
+            hit.x,
+            hit.y,
+            hit.panel.size.width,
+            hit.panel.size.height,
+            hit.distanceM,
+        )
+    }
+
+    private fun lookTimes() = "on_pc_ms=${look.onPcMs} on_panel_ms=${look.onPanelMs}"
+
+    /**
+     * For the STATE line: what the head points at, also when that is the
+     * screen of the PC the user works on. This shows how far the direction of
+     * the head is from what the eyes look at.
+     */
+    private fun lookState(): String {
+        if (!sceneReady || !sessionFocused) return "none"
+        return try {
+            val ray = LookRay.ofHead(scene.getViewerPose())
+            "${ray.nearest(lookPanels())?.let { describe(it) } ?: "panel=none"} $ray"
+        } catch (e: Exception) {
+            "failed:${e.javaClass.simpleName}"
         }
     }
 
@@ -1335,6 +1497,7 @@ class ImmersiveActivity : AppSystemActivity(), SettingsHost {
                         "controlFocus=${controls?.hasWindowFocus()} settingsFocus=${settings?.hasWindowFocus()} " +
                         "pcs=${Pcs.list.size} panels=[$panels] " +
                         "frames=[${slots.filter { it.pc != null }.joinToString(" ") { "${it.name}:${it.frameState.label}" }}] " +
+                        "look=[${lookState()}] " +
                         "sound=${RemoteSettings.soundOn} sound_pc=${RemoteSettings.soundPc} " +
                         "cap_moves=$capturedMoves forwarded_moves=$forwardedMoves uncap_moves=$uncapturedMoves " +
                         "keys_window=$keysWindow keys_panel=$keysPanel dropped_log_lines=${RemoteLog.droppedLines.get()}",
@@ -1345,6 +1508,7 @@ class ImmersiveActivity : AppSystemActivity(), SettingsHost {
     }
 
     private fun render() {
+        syncLook()
         syncFrames()
         if (settingsShown) settings?.refresh()
         val panel = controls ?: return
@@ -1802,6 +1966,12 @@ class ImmersiveActivity : AppSystemActivity(), SettingsHost {
         const val PROCESSOR_READ_MS = 5_000L
         const val CAPTURE_ANSWER_MS = 1_000L
 
+        /** How often the direction of the head is read while it matters. */
+        const val LOOK_POLL_MS = 100L
+
+        /** The next try after a reading that failed. Each one that fails is a line in the log. */
+        const val LOOK_RETRY_MS = 5_000L
+
         /** A panel that moved by less than this, in metres or in parts of a turn, did not move. */
         const val PLACE_TOLERANCE = 0.005f
 
@@ -1813,6 +1983,9 @@ class ImmersiveActivity : AppSystemActivity(), SettingsHost {
 
         /** The frame of the PC that has the input while the input is off. */
         const val FRAME_PAUSED = 0xFF6B7482.toInt()
+
+        /** The frame of a screen whose PC a click would choose: a dark amber, apart from the blue and the grey of the others. */
+        const val FRAME_TARGET = 0xFF8A5F14.toInt()
 
         /** How thick a bar of the frame is from front to back. */
         const val FRAME_DEPTH_M = 0.004f

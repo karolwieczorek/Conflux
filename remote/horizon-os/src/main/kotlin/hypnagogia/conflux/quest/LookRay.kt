@@ -2,6 +2,7 @@ package hypnagogia.conflux.quest
 
 import com.meta.spatial.core.Pose
 import com.meta.spatial.core.Vector3
+import java.util.Locale
 import kotlin.math.abs
 
 /**
@@ -53,6 +54,11 @@ class LookRay(private val from: Vector3, private val along: Vector3) {
 
     /** Where the line meets the nearest of [panels], which hides those behind it. */
     fun nearest(panels: List<LookPanel>): LookHit? = panels.mapNotNull { meet(it) }.minByOrNull { it.distanceM }
+
+    /** For the log: where the head is, and where it points. */
+    override fun toString(): String = String.format(
+        Locale.ROOT, "head=%.2f,%.2f,%.2f along=%.3f,%.3f,%.3f", from.x, from.y, from.z, along.x, along.y, along.z,
+    )
 
     companion object {
         /**

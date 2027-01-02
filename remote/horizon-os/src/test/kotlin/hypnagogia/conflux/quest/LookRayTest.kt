@@ -100,6 +100,11 @@ class LookRayTest {
         assertNull(LookRay.ofHead(Pose(Vector3(0f), Quaternion(Float.NaN, 0f, 0f, 0f))).nearest(panels))
     }
 
+    @Test
+    fun theLogSaysWhereTheHeadIsAndWhereItPoints() {
+        assertEquals("head=0.20,1.30,0.00 along=0.500,0.000,0.866", LookRay.ofHead(head(right = 30f, x = 0.2f)).toString())
+    }
+
     /** A panel where the starting layout of the app puts it, turned to the user. */
     private fun around(degrees: Float, distance: Float = 1.6f): Pose {
         val angle = Math.toRadians(degrees.toDouble())
